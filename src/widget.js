@@ -56,46 +56,68 @@ function costs(c) {
     el('span', { class: 'cost' }, RES_ICONS.has(r) ? img(r) : `${r} `, fmt.format(n)));
 }
 
-const row = (cls, at, name, sub) => el('li', { class: cls }, el('span', { class: 'at' }, at),
-  el('span', { class: 'name' }, name, sub ? el('span', { class: 'sub' }, sub) : null));
-
-function header(r, now) {
-  return el('header', {},
-    el('h1', {}, state.name || t('Rathaus {n}', { n: r.townHall })),
-    el('span', { class: 'muted' }, t('Export vor {d}', { d: left(now - r.exportedAt) })));
+// Gemeinsamer Aufbau aller Ansichten (außer Mini):
+//   Titel oben links (rechts oben liegt bei Widget-Apps oft der Aktualisieren-Knopf)
+//   großer Block fürs Wichtigste, darunter ein Kasten mit weiteren Zeilen, Fußzeile unten
+// Eintrag: { at (ms) | null = jetzt, group, icon, title, sub, ok }
+// Kurz für die Liste: heute nur Uhrzeit, sonst Wochentag + Uhrzeit (gleich breit, untereinander lesbar)
+function shortClock(ms, now) {
+  const d = new Date(ms);
+  const time = new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(d);
+  if (new Date(ms).setHours(0, 0, 0, 0) === new Date(now).setHours(0, 0, 0, 0)) return time;
+  return `${new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(d).replace('.', '')} ${time}`;
 }
 
-function heroLine(m) {
-  return el('span', {}, m.heroesBusy.length
-    ? t('Helden im Ausbau: {n}', { n: m.heroesBusy.map((h) => h.name).join(', ') })
-    : t('alle Helden bereit'));
+function layout(r, now, hero, rows, foot) {
+  const heroEl = hero ? el('div', { class: `hero ${hero.ok ? 'ok' : ''} ${GROUP_CLASS[hero.group] || ''}` },
+    el('div', { class: 'hero-time' },
+      el('b', {}, hero.at == null ? t('jetzt') : clock(hero.at, now)),
+      hero.at != null && hero.at > now ? el('span', {}, t('in {d}', { d: left(hero.at - now) })) : null),
+    el('div', { class: 'hero-name' }, hero.icon ? img(hero.icon) : null, hero.title),
+    hero.sub ? el('div', { class: 'hero-sub' }, hero.sub) : null) : null;
+  const list = rows.length ? el('ul', { class: 'panel' }, rows.map((e) => el('li', { class: `${e.ok ? 'ok' : ''} ${GROUP_CLASS[e.group] || ''}` },
+    el('i', { class: 'dot' }),
+    el('span', { class: 'at' }, e.at == null ? t('jetzt') : shortClock(e.at, now)),
+    el('span', { class: 'name' }, e.icon ? img(e.icon) : null, e.short || e.title)))) : null;
+  return [
+    el('div', { class: 'top' }, el('span', { class: 'title' }, state.name || t('Rathaus {n}', { n: r.townHall }))),
+    heroEl, list,
+    el('div', { class: 'foot' }, ...foot.filter(Boolean), el('span', { class: 'age' }, t('Export vor {d}', { d: left(now - r.exportedAt) }))),
+  ];
 }
 
-// „Heute zu tun“: was jetzt frei ist, was heute fertig wird bzw. startet, was bereitzulegen ist
+const heroLine = (m) => el('span', {}, m.heroesBusy.length
+  ? t('Helden im Ausbau: {n}', { n: m.heroesBusy.map((h) => h.name).join(', ') })
+  : t('alle Helden bereit'));
+
+// „Heute zu tun“: was jetzt frei ist, was heute fertig wird bzw. startet; danach die nächsten Tage
 function viewToday(r, m, now) {
-  const items = m.free.map((f) => row(`free ${GROUP_CLASS[f.group] || ''}`, t('jetzt'),
-    t('{g}: Platz frei', { g: gname(f.group) }),
-    f.next ? t('Jetzt starten: {what}', { what: stepText(f.next) }) : t('Nichts geplant für diesen Platz')));
+  const items = m.free.map((f) => ({ at: null, ok: true, group: f.group,
+    title: t('{g}: Platz frei', { g: gname(f.group) }),
+    sub: f.next ? t('Jetzt starten: {what}', { what: stepText(f.next) }) : t('Nichts geplant für diesen Platz') }));
   const ready = m.helpers.filter((h) => h.ready).map((h) => h.name);
-  if (ready.length) items.push(row('free', t('jetzt'), t('Bereit: ') + ready.join(', ')));
-  if (m.tower?.ready) items.push(row('free g-bb', t('jetzt'), el('span', {}, img('clockTower'), t('Uhrenturm bereit'))));
+  if (ready.length) items.push({ at: null, ok: true, title: t('Bereit: ') + ready.join(', ') });
+  if (m.tower?.ready) items.push({ at: null, ok: true, group: 'builder_builders', icon: 'clockTower', title: t('Uhrenturm bereit') });
+  const seen = new Set();
   for (const e of m.today) {
-    if (e.type === 'tower') items.push(row('g-bb', clock(e.at, now), el('span', {}, img('clockTower'), t('Uhrenturm wieder bereit'))));
-    else if (e.type === 'start') items.push(row(`start ${GROUP_CLASS[e.group] || ''}`, clock(e.at, now), t('Starten: {what}', { what: stepText(e.step) })));
+    if (e.type === 'tower') items.push({ at: e.at, group: 'builder_builders', icon: 'clockTower', title: t('Uhrenturm wieder bereit') });
+    else if (e.type === 'start') items.push({ at: e.at, group: e.group, title: t('Starten: {what}', { what: stepText(e.step) }), short: `▶ ${stepText(e.step)}` });
     else {
-      items.push(row(`${GROUP_CLASS[e.group] || ''}`, clock(e.at, now), t('{name} fertig', { name: upText(e) }),
-        e.next ? t('Danach: {what}', { what: stepText(e.next) }) : null));
+      seen.add(`${e.name}:${e.at}`);
+      items.push({ at: e.at, group: e.group, title: t('{name} fertig', { name: upText(e) }), short: upText(e),
+        sub: e.next ? t('Danach: {what}', { what: stepText(e.next) }) : gname(e.group) });
     }
   }
-  if (!items.length) {
-    items.push(row('', '', el('span', { class: 'muted' }, t('Heute steht nichts an.'))));
-    const u = m.upcoming[0];
-    if (u) items.push(row(GROUP_CLASS[u.group] || '', clock(u.finishAt, now), t('Als Nächstes: {what}', { what: upText(u) })));
+  // Rest des Platzes: was in den nächsten Tagen fertig wird
+  for (const u of m.upcoming) {
+    if (!seen.has(`${u.name}:${u.finishAt}`) && !items.some((x) => x.at === u.finishAt)) {
+      items.push({ at: u.finishAt, group: u.group, title: upText(u), sub: gname(u.group) });
+    }
   }
+  if (!items.length) items.push({ at: null, title: t('Nichts im Ausbau') });
   const prep = costs(m.prepare);
-  return [header(r, now), el('ul', {}, items),
-    prep.length ? el('div', { class: 'row prep' }, t('Heute bereitlegen:'), ...prep) : null,
-    el('div', { class: 'row' }, heroLine(m))];
+  return layout(r, now, items[0], items.slice(1), [
+    prep.length ? el('span', { class: 'prep' }, ...prep) : null, heroLine(m)]);
 }
 
 // Mini: eine große Zeile – wie viel frei ist, sonst wann der nächste Platz frei wird
@@ -107,47 +129,35 @@ function viewMini(r, m, now) {
     : m.nextFree ? el('div', { class: 'big' }, clock(m.nextFree.at, now)) : el('div', { class: 'big muted' }, '–');
   const sub = total
     ? free.map(([g, n]) => (n > 1 ? `${n}× ${gname(g)}` : gname(g))).join(' · ')
-    : m.nextFree ? `${gname(m.nextFree.group)} · ${m.nextFree.name} · ${t('in {d}', { d: left(m.nextFree.at - now) })}` : t('Nichts im Ausbau');
+    : m.nextFree ? `${m.nextFree.name} · ${t('in {d}', { d: left(m.nextFree.at - now) })}` : t('Nichts im Ausbau');
   const extra = [];
   if (m.tower) extra.push(el('span', {}, img('clockTower'), m.tower.ready ? t('bereit') : clock(m.tower.readyAt, now)));
   for (const b of m.boosts) extra.push(el('span', {}, img(b.type), clock(b.end, now)));
   return [el('div', { class: 'mini' }, big, el('div', { class: 'mini-sub' }, sub),
-    extra.length ? el('div', { class: 'row mini-row' }, extra) : null)];
+    extra.length ? el('div', { class: 'mini-row' }, extra) : null)];
 }
 
 // Boosts & Helfer: laufende Tränke, Helfer-Bereitschaft, Uhrenturm
 function viewBoosts(r, m, now) {
-  const items = m.boosts.map((b) => row('active', clock(b.end, now),
-    el('span', {}, img(b.type), BOOST_TYPES[b.type]?.[LANG] || b.type), t('aktiv, noch {d}', { d: left(b.end - now) })));
-  if (!m.boosts.length) items.push(row('', '', el('span', { class: 'muted' }, t('Kein Trank aktiv'))));
-  for (const h of m.helpers) {
-    items.push(row(h.ready ? 'free' : '', h.ready ? t('bereit') : clock(h.readyAt, now),
-      t('{name} (Stufe {n})', { name: h.name, n: h.level }), h.ready ? null : t('in {d}', { d: left(h.readyAt - now) })));
-  }
-  if (m.tower) {
-    items.push(row(m.tower.ready ? 'free g-bb' : 'g-bb', m.tower.ready ? t('bereit') : clock(m.tower.readyAt, now),
-      el('span', {}, img('clockTower'), t('Uhrenturm')), m.tower.ready ? null : t('in {d}', { d: left(m.tower.readyAt - now) })));
-  }
-  return [header(r, now), el('ul', {}, items)];
+  const items = m.boosts.map((b) => ({ at: b.end, ok: true, icon: b.type,
+    title: BOOST_TYPES[b.type]?.[LANG] || b.type, sub: t('aktiv, noch {d}', { d: left(b.end - now) }) }));
+  const rows = m.helpers.map((h) => ({ at: h.ready ? null : h.readyAt, ok: h.ready,
+    title: t('{name} (Stufe {n})', { name: h.name, n: h.level }), sub: h.ready ? t('bereit') : t('in {d}', { d: left(h.readyAt - now) }) }));
+  if (m.tower) rows.push({ at: m.tower.ready ? null : m.tower.readyAt, ok: m.tower.ready, group: 'builder_builders', icon: 'clockTower',
+    title: t('Uhrenturm'), sub: m.tower.ready ? t('bereit') : t('in {d}', { d: left(m.tower.readyAt - now) }) });
+  const hero = items[0] || { at: null, title: t('Kein Trank aktiv') };
+  return layout(r, now, hero, [...items.slice(1), ...rows], []);
 }
 
 // Liste: freie Plätze und die nächsten Fertig-Zeiten mit Restzeit
 function viewList(r, m, now) {
-  const free = m.free.map((f) => row(`free ${GROUP_CLASS[f.group] || ''}`, t('frei'),
-    `${gname(f.group)}${f.next ? ` → ${f.next.name}` : ''}`));
-  const next = m.upcoming.map((u) => el('li', { class: GROUP_CLASS[u.group] || '' },
-    el('span', { class: 'at' }, clock(u.finishAt, now)),
-    el('span', { class: 'name' }, upText(u)),
-    el('span', { class: 'muted' }, left(u.finishAt - now))));
-  const info = [];
-  if (m.tower) {
-    info.push(el('span', {}, img('clockTower'),
-      m.tower.ready ? el('b', {}, t('Uhrenturm bereit')) : `${t('Uhrenturm')} ${clock(m.tower.readyAt, now)}`));
-  }
-  info.push(heroLine(m));
-  return [header(r, now), free.length ? el('ul', {}, free) : null,
-    el('ul', {}, next.length ? next : el('li', {}, el('span', { class: 'name muted' }, t('Nichts im Ausbau')))),
-    el('div', { class: 'row' }, info)];
+  const items = [
+    ...m.free.map((f) => ({ at: null, ok: true, group: f.group, title: t('{g}: Platz frei', { g: gname(f.group) }), sub: f.next ? f.next.name : null })),
+    ...m.upcoming.map((u) => ({ at: u.finishAt, group: u.group, title: upText(u), sub: t('in {d}', { d: left(u.finishAt - now) }) })),
+  ];
+  if (!items.length) items.push({ at: null, title: t('Nichts im Ausbau') });
+  const tower = m.tower ? el('span', {}, img('clockTower'), m.tower.ready ? t('bereit') : clock(m.tower.readyAt, now)) : null;
+  return layout(r, now, items[0], items.slice(1), [tower, heroLine(m)]);
 }
 
 const RENDER = { heute: viewToday, mini: viewMini, boosts: viewBoosts, liste: viewList };
