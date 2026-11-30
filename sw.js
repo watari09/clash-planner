@@ -27,6 +27,7 @@ const FILES = [
   "src/village.js",
   "src/walls.js",
   "src/widget.js",
+  "src/widgetview.js",
   "img/CommonOre.webp",
   "img/DarkElixir.webp",
   "img/Diamonds.webp",

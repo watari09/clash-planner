@@ -5,6 +5,7 @@ import { BOOST_TYPES, runningKey } from './boosts.js';
 import { magicItems } from './magic.js';
 import { applyEvents, slotsByGroup as slotsOf } from './state.js';
 import { createSync, widgetUrl } from './sync.js';
+import { VIEWS } from './widgetview.js';
 import { bobStatus, TASK_TEXT } from './bob.js';
 import { oreStatus, ORES } from './ore.js';
 import { wallStatus, wallAfford } from './walls.js';
@@ -1293,13 +1294,26 @@ function renderAccount() {
     }, t('Anmelden')));
 }
 
+let widgetView = 'heute'; // gewählte Ansicht in der Widget-Karte
+
 function widgetCard() {
   const a = sync.auth();
   const key = 'widget';
   const body = a?.widget
     ? (() => {
-      const url = widgetUrl(a.widget);
+      const url = widgetUrl(a.widget, widgetView);
+      const VIEW_INFO = {
+        heute: t('Heute zu tun: freie Plätze, was heute fertig wird und danach startet, Uhrenturm, was bereitzulegen ist'),
+        mini: t('Mini (klein, z. B. 2×1): wie viele Plätze frei sind, sonst wann der nächste frei wird'),
+        boosts: t('Boosts & Helfer: laufende Tränke, wann Lehrling und Laborgehilfe bereit sind, Uhrenturm'),
+        liste: t('Liste: die nächsten Fertig-Zeiten mit Restzeit'),
+      };
       return [
+        el('p', { class: 'small' }, t('Ansicht wählen – für jede Ansicht ein eigenes Widget möglich:')),
+        el('div', { class: 'chips' }, VIEWS.map((v) => el('button', {
+          class: `chip ${v === widgetView ? 'on' : ''}`, onclick: () => { widgetView = v; render(); },
+        }, { heute: t('Heute zu tun'), mini: t('Mini'), boosts: t('Boosts & Helfer'), liste: t('Liste') }[v]))),
+        el('p', { class: 'muted small' }, VIEW_INFO[widgetView]),
         el('p', { class: 'small' }, t('Dein Widget-Link (geheim halten – wer ihn hat, sieht dein Dorf):')),
         el('div', { class: 'row link-row' },
           el('input', { type: 'text', readonly: true, value: url, onclick: (e) => e.target.select() }),
@@ -1318,7 +1332,7 @@ function widgetCard() {
       ];
     })()
     : [
-      el('p', { class: 'small' }, t('Zeigt freie Bauarbeiter, die nächsten Fertig-Zeiten und den Uhrenturm als Widget auf dem Startbildschirm – über eine kostenlose Widget-App.')),
+      el('p', { class: 'small' }, t('Zeigt „Heute zu tun“, freie Plätze, Tränke und Helfer als Widget auf dem Startbildschirm – über eine kostenlose Widget-App.')),
       el('p', { class: 'muted small' }, t('Dafür brauchst du einen Login (oben rechts „Anmelden“). Logins vergibt der Betreiber der Seite.')),
     ];
   return el('details', {

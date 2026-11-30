@@ -127,4 +127,6 @@ export async function widgetKeys(id) {
 }
 
 /** Link zur Widget-Seite. */
-export const widgetUrl = (id, base = location.href) => new URL(`widget.html#${id}`, base).href;
+/** Widget-Link; `view` = Ansicht (heute|mini|boosts|liste), Standard „heute“ ohne Parameter. */
+export const widgetUrl = (id, view = 'heute', base = location.href) =>
+  new URL(`widget.html${view && view !== 'heute' ? `?ansicht=${view}` : ''}#${id}`, base).href;

@@ -28,6 +28,28 @@
     .row b { font-weight: 600; }
     .ico { width: 18px; height: 18px; vertical-align: -4px; margin-right: 3px; }
     .err { color: #ff9b7a; }
+    li .at { white-space: nowrap; }
+    li .at { min-width: 110px; }
+    @media (max-width: 300px) { li .at { min-width: 0; white-space: normal; } }
+    li .sub { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+    li.start .at { color: var(--muted); }
+    li.active { border-left-color: var(--bb); background: color-mix(in srgb, var(--bb) 10%, transparent); border-radius: 0 8px 8px 0; }
+    .prep { margin-bottom: 6px; align-items: center; }
+    .cost { white-space: nowrap; }
+    /* Mini: eine große Zeile, füllt das Widget */
+    body[data-view="mini"] main { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 6px 10px; }
+    .mini { text-align: center; width: 100%; }
+    .big { font-size: clamp(26px, 22vh, 64px); font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .big.ok { color: var(--ok); }
+    .mini-sub { color: var(--muted); font-size: clamp(12px, 8vh, 16px); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mini-row { justify-content: center; margin-top: 6px; }
+    /* Kleine Widgets: nur das Wichtigste */
+    @media (max-height: 220px) {
+      header, li .sub, .prep { display: none; }
+      main { padding: 6px 8px; }
+      li { padding: 3px 0 3px 6px; }
+    }
+    @media (max-height: 120px) { .mini-row { display: none; } }
   </style>
   <script type="module" src="src/widget.js"></script>
 </head>

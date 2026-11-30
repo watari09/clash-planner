@@ -20,7 +20,7 @@ Webseite: Dorf-Export aus Clash of Clans einfügen →
 - Verlauf: je Export ein Schnappschuss, Diagramm des Fortschritts je Halle
 - Vorschlag für freie Plätze passend zur Tageszeit (Wach-/Schlafzeit einstellbar)
 - Offline nutzbar (Service Worker `sw.js`, Dateiliste mit `tools/build_sw.py` aktualisieren)
-- Konten (optional): Logins vergibt nur der Betreiber; mit Login werden Dörfer, Plan, Boosts und Einstellungen zwischen Geräten abgeglichen, und es gibt einen festen Widget-Link (`widget.html`) für Web-Widget-Apps
+- Konten (optional): Logins vergibt nur der Betreiber; mit Login werden Dörfer, Plan, Boosts und Einstellungen zwischen Geräten abgeglichen, und es gibt einen festen Widget-Link (`widget.html`) für Web-Widget-Apps – Ansichten über `?ansicht=heute|mini|boosts|liste` (`src/widgetview.js`)
 - Start: „Heute zu tun“ und Tagesansicht der nächsten 7 Tage – was fertig wird, was laut Plan danach startet, was bereitzulegen ist; „+“ an jedem Upgrade plant direkt das nächste (nur, was zu dem Zeitpunkt startbar ist)
 - Supercharges (ab Rathaus 17/18) im Fortschritt; Gear-Ups und Ausrüstung im Plan
 - Helfer an laufenden Upgrades (`helper_timer`) und Goblin-Bauarbeiter (`extra`) aus dem Export berücksichtigt
