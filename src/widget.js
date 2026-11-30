@@ -81,8 +81,10 @@ function layout(r, now, hero, rows, foot) {
     el('span', { class: 'name' }, e.icon ? img(e.icon) : null, e.short || e.title)))) : null;
   return [
     el('div', { class: 'top' }, el('span', { class: 'title' }, state.name || t('Rathaus {n}', { n: r.townHall }))),
-    heroEl, list,
+    heroEl,
+    // Fußzeile über dem Kasten: Widget-Apps schneiden unten manchmal ab, dann fehlen nur Listenzeilen
     el('div', { class: 'foot' }, ...foot.filter(Boolean), el('span', { class: 'age' }, t('Export vor {d}', { d: left(now - r.exportedAt) }))),
+    list,
   ];
 }
 
