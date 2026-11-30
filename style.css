@@ -394,3 +394,7 @@ h1 { background: linear-gradient(90deg, #ffd25a, #ff9f6b 55%, #e86bd8); -webkit-
 /* Konto */
 .head-tools { display: flex; align-items: center; gap: 8px; }
 .acct { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Schnell-Einfügen (…#einfuegen): Einfügen-Knopf groß und hervorgehoben */
+#input.quick { outline: 2px solid var(--accent); }
+#input.quick #paste { font-size: 1.15rem; padding: 14px 22px; flex: 1; }

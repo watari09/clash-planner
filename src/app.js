@@ -148,7 +148,26 @@ function load(text) {
   $('json').value = '';
   showInput = false;
   select(tag);
+  if (quickMode) {
+    quickMode = false;
+    $('input').classList.remove('quick');
+    toast(sync.auth() ? t('Export übernommen – das Widget zieht gleich nach.') : t('Export übernommen.'));
+    flushSync();
+  }
 }
+
+// Schnell-Einfügen: …#einfuegen (Verknüpfung am App-Symbol oder Tipp aufs Widget) öffnet direkt die Einfügen-Karte
+let quickMode = false;
+function quickPaste() {
+  history.replaceState(null, '', location.pathname + location.search);
+  quickMode = true;
+  showInput = true;
+  showError('');
+  render();
+  $('input').classList.add('quick');
+  $('input').scrollIntoView({ block: 'start' });
+}
+const wantsQuickPaste = () => /^#einfuegen\b/.test(location.hash);
 
 function select(tag) {
   const all = villages();
@@ -1238,9 +1257,14 @@ let pushTimer = 0;
 function scheduleSync() {
   if (!sync.auth()) return;
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => {
-    sync.push().catch((e) => { if (e.login) loggedOut(); });
-  }, 1500);
+  pushTimer = setTimeout(flushSync, 1500);
+}
+/** Sofort hochladen, z. B. bevor die Seite in den Hintergrund geht. */
+function flushSync() {
+  clearTimeout(pushTimer);
+  pushTimer = 0;
+  if (!sync.auth()) return;
+  sync.push().catch((e) => { if (e.login) loggedOut(); });
 }
 
 /** Stand vom Server holen; bei Änderungen neu zeichnen. */
@@ -1302,6 +1326,7 @@ function widgetCard() {
   const body = a?.widget
     ? (() => {
       const url = widgetUrl(a.widget, widgetView);
+      const pasteUrl = new URL('./#einfuegen', location.href).href;
       const VIEW_INFO = {
         heute: t('Heute zu tun: freie Plätze, was heute fertig wird und danach startet, Uhrenturm, was bereitzulegen ist'),
         mini: t('Mini (klein, z. B. 2×1): wie viele Plätze frei sind, sonst wann der nächste frei wird'),
@@ -1329,6 +1354,12 @@ function widgetCard() {
           el('li', {}, t('App „Web Widget“ oder „Busybody“ aus dem App Store installieren.')),
           el('li', {}, t('Widget hinzufügen und den Link oben einfügen.'))),
         el('p', { class: 'muted small' }, t('Testen: Link im Browser öffnen – so sieht das Widget aus.')),
+        el('h4', {}, t('Neuen Export schnell übernehmen')),
+        el('p', { class: 'small' }, t('Dieser Link öffnet die Seite direkt zum Einfügen. Trag ihn in der Widget-App als Aktion beim Antippen ein (falls sie das kann) – dann: in Clash exportieren, aufs Widget tippen, „Einfügen“.')),
+        el('div', { class: 'row link-row' },
+          el('input', { type: 'text', readonly: true, value: pasteUrl, onclick: (e) => e.target.select() }),
+          el('button', { class: 'ghost small', onclick: () => { navigator.clipboard?.writeText(pasteUrl).then(() => toast(t('Link kopiert'))); } }, t('Kopieren'))),
+        el('p', { class: 'muted small' }, t('Als App installiert: lange auf das App-Symbol drücken → „Export einfügen“.')),
       ];
     })()
     : [
@@ -1531,8 +1562,12 @@ $('install-close').addEventListener('click', () => { localStorage.setItem(STORE_
     select(localStorage.getItem(STORE_CURRENT));
     pullAndRender();
   }
+  if (wantsQuickPaste()) quickPaste();
+  window.addEventListener('hashchange', () => { if (wantsQuickPaste()) quickPaste(); });
   setInterval(render, 30_000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); pullAndRender(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (pushTimer) flushSync(); } else { render(); pullAndRender(); }
+  });
 })();
 
 // Offline: Seite und Spieldaten zwischenspeichern (sw.js). Nicht auf localhost-Entwicklung angewiesen.
