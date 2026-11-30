@@ -301,6 +301,8 @@ export const EN = {
   'Liste: die nächsten Fertig-Zeiten mit Restzeit': 'List: the next finish times with time left',
   'Ansicht wählen – für jede Ansicht ein eigenes Widget möglich:': 'Choose a view – you can add one widget per view:',
   'Mini': 'Mini',
+  'Neuen Export einfügen': 'Paste new export',
+  'Zur Seite': 'Open site',
   'Export übernommen – das Widget zieht gleich nach.': 'Export saved – the widget will catch up shortly.',
   'Export übernommen.': 'Export saved.',
   'Neuen Export schnell übernehmen': 'Add a new export quickly',

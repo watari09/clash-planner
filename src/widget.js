@@ -208,6 +208,18 @@ async function load() {
   }
 }
 
+// Groß geöffnet: neuen Export direkt aus der Zwischenablage übernehmen. Das Lesen muss hier beim Tippen
+// passieren (Browser erlauben es nur nach einer Berührung); die Hauptseite übernimmt dann den Text.
+$('paste').textContent = t('Neuen Export einfügen');
+$('site').textContent = t('Zur Seite');
+$('paste').addEventListener('click', async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text && text.includes('"timestamp"')) sessionStorage.setItem('planner.pendingImport', text);
+  } catch { /* ohne Erlaubnis: die Seite zeigt die Einfügen-Karte */ }
+  location.href = './#einfuegen';
+});
+
 (async () => {
   if (!id) { $('w').replaceChildren(el('p', { class: 'err' }, t('Kein Widget-Link – auf der Seite unter „Widget“ einrichten.'))); return; }
   game = await (await fetch('data/game.json')).json();

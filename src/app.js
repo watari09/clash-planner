@@ -1562,7 +1562,13 @@ $('install-close').addEventListener('click', () => { localStorage.setItem(STORE_
     select(localStorage.getItem(STORE_CURRENT));
     pullAndRender();
   }
-  if (wantsQuickPaste()) quickPaste();
+  if (wantsQuickPaste()) {
+    // Vom Widget aus schon gelesen? Dann direkt übernehmen, sonst Einfügen-Karte zeigen
+    const pending = sessionStorage.getItem('planner.pendingImport');
+    sessionStorage.removeItem('planner.pendingImport');
+    quickPaste();
+    if (pending) load(pending);
+  }
   window.addEventListener('hashchange', () => { if (wantsQuickPaste()) quickPaste(); });
   setInterval(render, 30_000);
   document.addEventListener('visibilitychange', () => {
