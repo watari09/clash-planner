@@ -1,5 +1,6 @@
 // Push-Wecker je Konto (Durable Object): merkt sich Geräte und Termine und wacht genau zum nächsten Termin auf.
-//   uid, subs: [{ endpoint, keys, token }], events: [{ at, title, body, tag }]
+//   uid, subs: [{ endpoint, keys, token }], events: [{ at, title, body, tag, key }]
+//   v: Stand der Daten, aus denen events berechnet wurde; sent: [{ key, at }] zuletzt Gemeldetes
 // token = Hash des Login-Codes, mit dem sich das Gerät angemeldet hat: Nach `users.mjs reset` bekommt ein
 // altes Gerät nichts mehr, bis es sich neu anmeldet. Nach `remove` löscht sich der Wecker selbst.
 
@@ -10,6 +11,8 @@ const MAX_SUBS = 10;
 const MAX_EVENTS = 100;
 const LATE = 4 * 3600e3; // ältere Termine nicht mehr melden
 const RETRY = 60e3;
+const PENDING = 5 * 60e3; // so lange kann eine fällige Meldung noch unterwegs sein (Wiederholungen)
+const SAME = 30 * 60e3; // verschiebt sich ein schon gemeldetes Upgrade um weniger, nicht nochmal melden
 const str = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -23,8 +26,29 @@ export function cleanSub(s) {
 export function cleanEvents(list) {
   if (!Array.isArray(list)) return null;
   return list.filter((e) => Number.isFinite(e?.at) && typeof e.title === 'string')
-    .map((e) => ({ at: e.at, title: str(e.title, 120), body: str(e.body, 200), tag: str(e.tag, 120) }))
+    .map((e) => ({ at: e.at, title: str(e.title, 120), body: str(e.body, 200), tag: str(e.tag, 120), key: str(e.key, 120) }))
     .sort((a, b) => a.at - b.at).slice(0, MAX_EVENTS);
+}
+
+/**
+ * Schon Gemeldetes, das nach einem neuen Export mit leicht späterer Zeit wieder auftaucht, weglassen.
+ * Gleiche Gebäude (zwei X-Bögen → 8) haben denselben key: Nur was gegenüber den noch offenen Terminen
+ * zusätzlich da ist, kann das schon gemeldete sein.
+ */
+export function dropRepeated(events, open, sent) {
+  const extra = {};
+  for (const e of events) extra[e.key] = (extra[e.key] || 0) + 1;
+  for (const e of open) extra[e.key] = (extra[e.key] || 0) - 1;
+  const left = [...sent];
+  const known = new Set(open.map((e) => e.tag)); // unverändert offene Termine bleiben auf jeden Fall
+  return events.filter((e) => {
+    if (known.has(e.tag)) return true;
+    const i = e.key && extra[e.key] > 0 ? left.findIndex((s) => s.key === e.key && Math.abs(e.at - s.at) < SAME) : -1;
+    if (i < 0) return true;
+    left.splice(i, 1);
+    extra[e.key]--;
+    return false;
+  });
 }
 
 export class PushAlarm {
@@ -47,15 +71,24 @@ export class PushAlarm {
     if (op === 'subscribe') {
       const sub = cleanSub(data);
       if (!sub) return reply({ error: 'bad subscription' }, 400);
+      // Erstes Gerät: Vergangenes nicht nachträglich melden
+      if (!subs.length) await this.store.put('events', (await this.get('events')).filter((e) => e.at > Date.now()));
       await this.store.put('subs', [...subs.filter((s) => s.endpoint !== sub.endpoint), { ...sub, token }].slice(-MAX_SUBS));
     } else if (op === 'unsubscribe') {
       await this.store.put('subs', subs.filter((s) => s.endpoint !== data?.endpoint));
     } else if (op === 'events') {
-      const events = cleanEvents(data);
-      if (!events) return reply({ error: 'bad events' }, 400);
+      const list = cleanEvents(data?.events);
+      if (!list || !Number.isFinite(data.v)) return reply({ error: 'bad events' }, 400);
+      // Ein Gerät mit älterem Stand (z. B. offener Laptop) darf neuere Termine nicht überschreiben
+      if (data.v < ((await this.store.get('v')) || 0)) return reply({ ok: true, stale: true });
+      const now = Date.now();
+      const old = await this.get('events');
       // Gerade fällige, noch nicht gesendete Termine nicht verlieren
-      const due = (await this.get('events')).filter((e) => e.at <= Date.now() && !events.some((x) => x.tag === e.tag));
+      const due = subs.length ? old.filter((e) => e.at <= now && now - e.at < PENDING) : [];
+      const events = dropRepeated(list.filter((e) => e.at > now), old.filter((e) => e.at > now),
+        [...await this.get('sent'), ...due.filter((e) => !e.only)]);
       await this.store.put('events', [...due, ...events]);
+      await this.store.put('v', data.v);
     } else if (op === 'test') {
       const sub = subs.find((s) => s.endpoint === data?.endpoint);
       if (!sub) return reply({ error: 'not subscribed' }, 404);
@@ -76,6 +109,8 @@ export class PushAlarm {
     const due = events.filter((e) => e.at <= now);
     // Erst austragen, dann senden: lieber einmal zu wenig als doppelt, falls der Wecker wiederholt wird
     await this.store.put('events', events.filter((e) => e.at > now));
+    await this.store.put('sent', [...(await this.get('sent')).filter((s) => now - s.at < 2 * SAME),
+      ...due.filter((e) => !e.only).map(({ key, at }) => ({ key, at }))].slice(-MAX_EVENTS));
     const gone = new Set();
     const failed = [];
     for (const e of due.filter((x) => now - x.at < LATE)) {

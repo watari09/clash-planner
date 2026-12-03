@@ -52,12 +52,12 @@ export function createPush(sync) {
       const sub = await existing();
       await post('test', { endpoint: sub?.endpoint, title, body });
     },
-    /** Termine hochladen, wenn sie sich geändert haben. */
-    async upload(events) {
-      const sig = JSON.stringify([sync.auth()?.widget, events]);
-      if (read().sig === sig) return;
-      await post('events', events);
-      write({ sig });
+    /** Haben sich die Termine seit dem letzten Hochladen geändert? */
+    changed: (events) => read().sig !== JSON.stringify([sync.auth()?.widget, events]),
+    /** v = Zeitstempel der neuesten Eingabe; der Server ignoriert ältere Stände. */
+    async upload(events, v) {
+      await post('events', { events, v });
+      write({ sig: JSON.stringify([sync.auth()?.widget, events]) });
     },
   };
 }

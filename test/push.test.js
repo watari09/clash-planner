@@ -56,16 +56,18 @@ function alarm(statuses = {}) {
   const call = (op, data, token = 'T') => o.fetch(new Request('https://push/', { method: 'POST', body: JSON.stringify({ op, uid: 'U', token, data }) }));
   return { o, m, kv, sent, storage, call };
 }
+const ev = (...events) => ({ v: 1, events });
 const sub = (n) => ({ endpoint: `https://fcm.googleapis.com/${n}`, keys: UA });
 
 test('Wecker: steht auf dem nächsten Termin, sendet Fälliges einmal, vergisst tote Geräte', async () => {
   const a = alarm({ 'https://fcm.googleapis.com/tot': 410 });
   const t0 = Date.now();
-  await a.call('events', [{ at: t0 + 9e6, title: 'später' }, { at: t0 - 1000, title: 'jetzt' }, { at: t0 - 9e7, title: 'uralt' }]);
+  await a.call('events', ev({ at: t0 + 9e6, title: 'später' }));
   assert.equal(a.storage.at, null); // noch kein Gerät
   await a.call('subscribe', sub('ok'));
   await a.call('subscribe', sub('tot'));
   await a.call('subscribe', sub('alt'), 'ALTER_CODE'); // Login-Code wurde zurückgesetzt
+  a.m.set('events', [{ at: t0 - 9e7, title: 'uralt' }, { at: t0 - 1000, title: 'jetzt' }, ...a.m.get('events')]);
   await a.o.alarm();
   assert.deepEqual(a.sent, ['https://fcm.googleapis.com/ok', 'https://fcm.googleapis.com/tot']);
   assert.ok(!a.m.get('subs').some((s) => s.endpoint.endsWith('tot')));
@@ -78,7 +80,7 @@ test('Wecker: Störung beim Push-Dienst → begrenzte Wiederholung nur für dies
   const st = { 'https://fcm.googleapis.com/a': 503 };
   const a = alarm(st);
   await a.call('subscribe', sub('a')); await a.call('subscribe', sub('b'));
-  await a.call('events', [{ at: Date.now() - 1, title: 'x' }]);
+  a.m.set('events', [{ at: Date.now() - 1, title: 'x' }]);
   for (let i = 0; i < 6; i++) await a.o.alarm();
   assert.equal(a.sent.filter((u) => u.endsWith('/b')).length, 1);
   assert.equal(a.sent.filter((u) => u.endsWith('/a')).length, 4);
@@ -87,7 +89,7 @@ test('Wecker: Störung beim Push-Dienst → begrenzte Wiederholung nur für dies
 
 test('Wecker: gelöschtes Konto → alles weg, nichts gesendet', async () => {
   const a = alarm();
-  await a.call('subscribe', sub('a')); await a.call('events', [{ at: Date.now() - 1, title: 'x' }]);
+  await a.call('subscribe', sub('a')); a.m.set('events', [{ at: Date.now() - 1, title: 'x' }]);
   a.kv.clear();
   await a.o.alarm();
   assert.equal(a.sent.length, 0);
@@ -132,4 +134,41 @@ test('Worker: Push-Routen nur mit Login, öffentlicher Schlüssel ohne', async (
   const ok = await req('me/push/events', { method: 'POST', body: '[]', headers: { Authorization: `Bearer ${code}` } });
   assert.equal(ok.status, 200);
   assert.deepEqual(calls, [['U', { op: 'events', uid: 'U', token: hash, data: [] }]]);
+});
+
+test('mehrmals exportieren: alte Zeiten werden ersetzt, knapp Verschobenes nicht doppelt gemeldet', async () => {
+  const a = alarm();
+  const t0 = Date.now(); const min = 60e3;
+  const x = (m, key = 'xbogen8') => ({ at: t0 + m * min, title: key, tag: `${key}${m}`, key });
+  const times = () => a.m.get('events').map((e) => Math.round((e.at - t0) / min));
+  await a.call('subscribe', sub('a'));
+  await a.call('events', ev(x(300)));
+  await a.call('events', ev(x(30))); // Trank benutzt, neu exportiert
+  assert.deepEqual(times(), [30]);
+
+  // gerade gemeldet, der neue Export sagt aber „noch 5 min“ → keine zweite Meldung, auch bei erneutem Export
+  a.m.set('events', [x(-1), x(60)]); // ein zweiter X-Bogen läuft noch
+  await a.o.alarm();
+  assert.equal(a.sent.length, 1);
+  await a.call('events', ev(x(5), x(60)));
+  assert.deepEqual(times(), [60]);
+  await a.call('events', ev(x(4), x(60)));
+  assert.deepEqual(times(), [60]);
+  // zweiter X-Bogen rückt durch einen Trank nah heran → bleibt, er wurde noch nicht gemeldet
+  await a.call('events', ev(x(10)));
+  assert.deepEqual(times(), [10]);
+  // deutlich spätere Zeit (neues Upgrade oder grob falsche Schätzung) → wird gemeldet
+  await a.call('events', ev(x(10), x(120)));
+  assert.deepEqual(times(), [10, 120]);
+});
+
+test('Gerät mit älterem Stand überschreibt nichts; Vergangenes kommt nach dem Einschalten nicht nach', async () => {
+  const a = alarm();
+  const t0 = Date.now();
+  await a.call('events', { v: 5, events: [{ at: t0 + 1e6, title: 'neu' }] });
+  await a.call('events', { v: 4, events: [{ at: t0 + 2e6, title: 'alt' }] });
+  assert.deepEqual(a.m.get('events').map((e) => e.title), ['neu']);
+  a.m.set('events', [{ at: t0 - 1000, title: 'vorbei' }]);
+  await a.call('subscribe', sub('a'));
+  assert.deepEqual(a.m.get('events'), []);
 });

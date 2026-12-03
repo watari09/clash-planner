@@ -1273,17 +1273,23 @@ function flushSync() {
 }
 
 let pulled = false; // erst nach dem Abgleich hochladen, sonst überschreibt ein altes Gerät neuere Termine
-/** Termine für Push-Benachrichtigungen aller Dörfer ans Konto geben (nur bei Änderungen). */
-async function uploadEvents() {
-  if (!pulled || !game || !sync.auth()) return;
+/** Termine für Push-Benachrichtigungen aller Dörfer. */
+function pushEvents() {
   const all = villages();
   const perTag = (name) => Object.fromEntries(Object.keys(all).map((tag) => [tag, readJson(`planner.${name}.${tag}`, [])]));
-  await push.upload(notifications({
+  return notifications({
     villages: all, names: readJson(STORE_NAMES, {}), plans: perTag('plan'), boosts: perTag('boosts'),
     slots: readJson(STORE_SLOTS, {}), boost: boost(), prefs: readJson(STORE_NOTIFY, {}), lang: LANG,
-  }, game));
+  }, game);
 }
-
+/** Geänderte Termine ans Konto geben – vorher abgleichen, damit ein altes Gerät nicht mit altem Export rechnet. */
+async function uploadEvents() {
+  if (!pulled || !game || !sync.auth() || !push.changed(pushEvents())) return;
+  if (await sync.pull()) select(localStorage.getItem(STORE_CURRENT));
+  const inputs = /^planner\.(villages|names|slots|boost|notify|lang|plan\..*|boosts\..*)$/;
+  const v = Math.max(0, ...Object.entries(sync.keys()).filter(([k]) => inputs.test(k)).map(([, e]) => e.t));
+  await push.upload(pushEvents(), v);
+}
 
 /** Stand vom Server holen; bei Änderungen neu zeichnen. */
 async function pullAndRender() {
