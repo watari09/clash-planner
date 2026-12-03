@@ -172,3 +172,13 @@ test('Gerät mit älterem Stand überschreibt nichts; Vergangenes kommt nach dem
   await a.call('subscribe', sub('a'));
   assert.deepEqual(a.m.get('events'), []);
 });
+
+test('Auswahl je Dorf: gilt nur dort; ohne eigene Auswahl zählt die frühere gemeinsame', () => {
+  const second = JSON.stringify({ ...JSON.parse(text), tag: '#ZWEI' });
+  const of = (prefs, tag) => notifications({ villages: { '#TEST': text, '#ZWEI': second }, prefs }, game, now).filter((e) => e.tag.startsWith(tag));
+  const off = { upgrades: false, tower: false, helpers: false };
+  assert.equal(of({ villages: { '#TEST': off } }, '#TEST').length, 0);
+  assert.ok(of({ villages: { '#TEST': off } }, '#ZWEI').length > 3);
+  assert.deepEqual(of({ upgrades: false, helpers: false }, '#ZWEI').map((e) => e.key), ['#ZWEI:tower']);
+  assert.deepEqual(of({ ...off, villages: { '#ZWEI': { ...off, tower: true } } }, '#ZWEI').map((e) => e.key), ['#ZWEI:tower']);
+});

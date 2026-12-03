@@ -10,6 +10,11 @@ import { t } from './i18n.js';
 
 /** Was man an- und abwählen kann (Standard: alles an). */
 export const NOTIFY_DEFAULT = { upgrades: true, tower: true, helpers: true };
+/** Auswahl für ein Dorf: eigene (villages[tag]), sonst die frühere gemeinsame, sonst alles an. */
+export const notifyPrefs = (all, tag) => {
+  const { villages, ...common } = all || {};
+  return { ...NOTIFY_DEFAULT, ...common, ...villages?.[tag] };
+};
 export const MAX_EVENTS = 100;
 const HELPER_IDS = [93000000, 93000001];
 
@@ -19,15 +24,15 @@ const HELPER_IDS = [93000000, 93000001];
  */
 export function notifications(input, game, now = Date.now()) {
   const { villages = {}, names = {}, plans = {}, boosts = {}, slots: overrides = {}, boost = {}, lang = 'de' } = input;
-  const prefs = { ...NOTIFY_DEFAULT, ...(input.prefs || {}) };
   const many = Object.keys(villages).length > 1;
   const out = [];
   for (const [tag, text] of Object.entries(villages)) {
+    const prefs = notifyPrefs(input.prefs, tag);
     let village;
     try { village = readVillage(text); } catch { continue; } // ein kaputtes Dorf soll die anderen nicht blockieren
     const r = analyze(village, game, lang);
     applyEvents(r, (boosts[tag] || []).filter((e) => e.at >= r.exportedAt), game, village);
-    const prefix = many ? `${names[tag] || t('Rathaus {n}', { n: r.townHall })}: ` : '';
+    const prefix = many ? `${names[tag] || tag}: ` : '';
     const add = (kind, at, title, body, key, same = key) => {
       if (prefs[kind] && at > now) out.push({ at: Math.round(at), title: prefix + title, body, tag: `${tag}:${key}`, key: `${tag}:${same}` });
     };

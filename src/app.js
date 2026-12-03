@@ -7,7 +7,7 @@ import { applyEvents, slotsByGroup as slotsOf } from './state.js';
 import { createSync, widgetUrl } from './sync.js';
 import { VIEWS } from './widgetview.js';
 import { createPush, pushSupported } from './pushclient.js';
-import { notifications, NOTIFY_DEFAULT } from './notify.js';
+import { notifications, notifyPrefs } from './notify.js';
 import { bobStatus, TASK_TEXT } from './bob.js';
 import { oreStatus, ORES } from './ore.js';
 import { wallStatus, wallAfford } from './walls.js';
@@ -23,7 +23,7 @@ const STORE_SLOTS = 'planner.slots'; // vom Nutzer geänderte Platzanzahl je Gru
 const STORE_BOOST = 'planner.boost'; // { time: %, cost: % } z. B. Goldpass/Season-Boost
 const LEGACY_VILLAGE = 'planner.village'; // alte Version: nur ein Dorf
 const STORE_TAB = 'planner.tab';
-const STORE_NOTIFY = 'planner.notify'; // { upgrades, tower, helpers } – worüber benachrichtigt wird
+const STORE_NOTIFY = 'planner.notify'; // { villages: { tag: { upgrades, tower, helpers } } } – worüber je Dorf benachrichtigt wird
 const STORE_LIST = 'planner.list'; // { sort, showDone, exclude: [filterKey], builders: { home, builder } }
 const FILTERS = [
   ['defense', 'Verteidigung'], ['resource', 'Ressourcen'], ['army', 'Armee'], ['other', 'Sonstige'], ['traps', 'Fallen'],
@@ -261,7 +261,7 @@ function renderSwitcher() {
         const all2 = readJson(STORE_NAMES, {});
         if (n.trim()) all2[current] = n.trim().slice(0, 30); else delete all2[current];
         localStorage.setItem(STORE_NAMES, JSON.stringify(all2));
-        renderSwitcher();
+        render();
       },
     }, t('Umbenennen')),
     el('button', {
@@ -1360,11 +1360,21 @@ async function pushAction(fn) {
 function notifyCard() {
   const key = 'notify';
   const on = !!sync.auth() && push.on();
-  const prefs = { ...NOTIFY_DEFAULT, ...readJson(STORE_NOTIFY, {}) };
-  const check = (k, label) => el('label', { class: 'check' }, el('input', {
-    type: 'checkbox', checked: prefs[k],
-    onchange: (e) => { localStorage.setItem(STORE_NOTIFY, JSON.stringify({ ...prefs, [k]: e.target.checked })); render(); },
+  const tags = Object.keys(villages());
+  const names = readJson(STORE_NAMES, {});
+  const check = (tag, k, label) => el('label', { class: 'check' }, el('input', {
+    type: 'checkbox', checked: notifyPrefs(readJson(STORE_NOTIFY, {}), tag)[k],
+    onchange: (e) => {
+      const all = readJson(STORE_NOTIFY, {});
+      const mine = { ...notifyPrefs(all, tag), [k]: e.target.checked };
+      localStorage.setItem(STORE_NOTIFY, JSON.stringify({ ...all, villages: { ...all.villages, [tag]: mine } }));
+      render();
+    },
   }), label);
+  const choices = (tag) => [
+    tags.length > 1 ? el('h4', {}, names[tag] ? `${names[tag]} (${tag})` : tag) : null,
+    check(tag, 'upgrades', t('Upgrade fertig')), check(tag, 'tower', t('Uhrenturm bereit')), check(tag, 'helpers', t('Lehrling und Laborgehilfe bereit')),
+  ];
   let body;
   if (!sync.auth()) body = [el('p', { class: 'muted small' }, t('Dafür brauchst du einen Login (oben rechts „Anmelden“). Logins vergibt der Betreiber der Seite.'))];
   else if (!pushSupported()) body = [el('p', { class: 'small' }, t('Dieser Browser kann hier keine Benachrichtigungen. iPhone: Seite in Safari über „Teilen“ → „Zum Home-Bildschirm“ hinzufügen, von dort öffnen und anmelden.'))];
@@ -1373,7 +1383,7 @@ function notifyCard() {
     body = [
       el('p', { class: 'small' }, t('Meldet sich auch, wenn die Seite zu ist. Grundlage ist dein letzter Export – nach neuen Upgrades neu exportieren.')),
       on ? [
-        check('upgrades', t('Upgrade fertig')), check('tower', t('Uhrenturm bereit')), check('helpers', t('Lehrling und Laborgehilfe bereit')),
+        ...tags.flatMap(choices),
         el('p', { class: 'muted small' }, t('Die Auswahl gilt für alle Geräte deines Kontos.')),
       ] : null,
       el('div', { class: 'row' },
