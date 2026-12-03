@@ -1019,7 +1019,7 @@ function renderPlan(r, now) {
   );
 
   const clash = heroAvailability(village, game, r.running, sim.steps, now, LANG).overlaps.filter((o) => o.planned);
-  $('plan').replaceChildren(el('section', { class: 'card controls' }, goldPassChips()), heroWarning(clash), ...cards.filter(Boolean), needs);
+  $('plan').replaceChildren(el('section', { class: 'card controls' }, goldPassChips()), ...[heroWarning(clash), ...cards, needs].filter(Boolean));
 }
 
 function downloadPlanIcs() {

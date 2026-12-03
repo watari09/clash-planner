@@ -86,7 +86,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // no-cache: beim Server nachfragen statt den 10-Minuten-Zwischenspeicher von GitHub Pages zu nehmen
+    // (sonst treffen nach einem Update neue auf alte Dateien)
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
