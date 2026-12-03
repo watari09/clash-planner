@@ -28,7 +28,7 @@ Webseite: Dorf-Export aus Clash of Clans einfügen →
 - Offizielle Spiel-Symbole für Tränke, Ressourcen, Erze, Bücher und Bauarbeiter (aus den Spieldateien)
 - Deutsch und Englisch (Spielnamen aus den Spieldaten, Oberfläche über `src/i18n.js`)
 
- Läuft komplett im Browser, keine Anmeldung, keine Daten auf einem Server.
+ Ohne Login läuft alles im Browser, ohne Daten auf einem Server.
 
 ## Entwicklung
 
@@ -73,6 +73,8 @@ Dieser Inhalt ist nicht mit Supercell verbunden und wird nicht von Supercell unt
 ## Server und Logins
 
 `server/` ist ein Cloudflare Worker mit KV-Speicher (kostenlose Stufe). Veröffentlichen: `cd server && npx wrangler deploy`.
+
+Push-Benachrichtigungen: `src/notify.js` berechnet die Termine, `server/push.js` (ein Durable Object je Konto) stellt sich den Wecker, `server/webpush.js` verschlüsselt und sendet. Einmalig nach dem ersten Veröffentlichen: `node tools/vapid.mjs` legt den geheimen Schlüssel bei Cloudflare ab.
 
 Logins verwalten (braucht `npx wrangler login`):
 

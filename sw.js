@@ -19,8 +19,10 @@ const FILES = [
   "src/i18n.js",
   "src/magic.js",
   "src/merge.js",
+  "src/notify.js",
   "src/ore.js",
   "src/planner.js",
+  "src/pushclient.js",
   "src/state.js",
   "src/suggest.js",
   "src/sync.js",
@@ -61,6 +63,23 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
     .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
+});
+
+// Push vom Server (server/push.js): { at, title, body, tag } – gleicher tag ersetzt statt doppelt
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* ohne Inhalt */ }
+  e.waitUntil(self.registration.showNotification(m.title || 'Upgrade-Planer', {
+    body: m.body || '', tag: m.tag || undefined, timestamp: m.at || Date.now(), icon: 'icon-192.png',
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => !new URL(c.url).pathname.endsWith('widget.html'));
+    return open ? open.focus() : self.clients.openWindow('./');
+  }));
 });
 
 self.addEventListener('fetch', (e) => {

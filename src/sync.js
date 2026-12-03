@@ -11,7 +11,7 @@ export const API = LOCAL ? 'http://127.0.0.1:8787/v1/' : 'https://clash-planner.
 const AUTH = 'planner.auth'; // { code, name, widget } – bleibt auf dem Gerät
 const MTIME = 'planner.mtime'; // { key: Zeitstempel der letzten Änderung auf diesem Gerät bzw. vom Server }
 const PUSHED = 'planner.pushedAt'; // bis wann alles hochgeladen ist
-const DEVICE_ONLY = new Set([AUTH, MTIME, PUSHED, 'planner.tab', 'planner.installHint']);
+const DEVICE_ONLY = new Set([AUTH, MTIME, PUSHED, 'planner.tab', 'planner.installHint', 'planner.push']);
 const synced = (k) => k.startsWith('planner.') && !DEVICE_ONLY.has(k) && !k.startsWith('planner.sync.');
 
 /**
@@ -115,6 +115,7 @@ export function createSync(store, fetchImpl = globalThis.fetch?.bind(globalThis)
     },
     keys,
     apply,
+    call,
   };
 }
 

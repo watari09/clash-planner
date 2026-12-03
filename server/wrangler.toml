@@ -7,3 +7,13 @@ compatibility_date = "2026-11-01"
 [[kv_namespaces]]
 binding = "KV"
 id = "0320d9580dda41288d0cfe6787071f3f"
+
+# Push-Wecker je Konto (server/push.js). Der geheime Schlüssel VAPID_JWK liegt nur bei Cloudflare
+# (tools/vapid.mjs), nicht im Repo.
+[[durable_objects.bindings]]
+name = "PUSH"
+class_name = "PushAlarm"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PushAlarm"]

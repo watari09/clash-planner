@@ -6,6 +6,8 @@ import { magicItems } from './magic.js';
 import { applyEvents, slotsByGroup as slotsOf } from './state.js';
 import { createSync, widgetUrl } from './sync.js';
 import { VIEWS } from './widgetview.js';
+import { createPush, pushSupported } from './pushclient.js';
+import { notifications, NOTIFY_DEFAULT } from './notify.js';
 import { bobStatus, TASK_TEXT } from './bob.js';
 import { oreStatus, ORES } from './ore.js';
 import { wallStatus, wallAfford } from './walls.js';
@@ -21,6 +23,7 @@ const STORE_SLOTS = 'planner.slots'; // vom Nutzer geänderte Platzanzahl je Gru
 const STORE_BOOST = 'planner.boost'; // { time: %, cost: % } z. B. Goldpass/Season-Boost
 const LEGACY_VILLAGE = 'planner.village'; // alte Version: nur ein Dorf
 const STORE_TAB = 'planner.tab';
+const STORE_NOTIFY = 'planner.notify'; // { upgrades, tower, helpers } – worüber benachrichtigt wird
 const STORE_LIST = 'planner.list'; // { sort, showDone, exclude: [filterKey], builders: { home, builder } }
 const FILTERS = [
   ['defense', 'Verteidigung'], ['resource', 'Ressourcen'], ['army', 'Armee'], ['other', 'Sonstige'], ['traps', 'Fallen'],
@@ -33,6 +36,7 @@ const targetKey = () => `planner.target.${village?.tag || 'Dorf'}`; // { home, b
 
 const $ = (id) => document.getElementById(id);
 const sync = createSync(localStorage); // Konto-Abgleich; merkt sich ab jetzt jede Änderung
+const push = createPush(sync);
 let game = null;
 let village = null;
 const openCats = new Set(); // aufgeklappte Kategorien bleiben beim Neuzeichnen offen
@@ -1196,6 +1200,7 @@ function renderDash(r, now) {
     Object.keys(todayBucket.prepare).length ? el('p', { class: 'prep-line' }, t('Heute bereitlegen:'), ' ', costEl(todayBucket.prepare)) : null)];
   cards.push(quickBoosts(r, now));
   cards.push(heroCard(r, now));
+  cards.push(notifyCard());
   cards.push(widgetCard());
 
   if (!d.planned) {
@@ -1264,14 +1269,29 @@ function flushSync() {
   clearTimeout(pushTimer);
   pushTimer = 0;
   if (!sync.auth()) return;
-  sync.push().catch((e) => { if (e.login) loggedOut(); });
+  sync.push().then(uploadEvents).catch((e) => { if (e.login) loggedOut(); });
 }
+
+let pulled = false; // erst nach dem Abgleich hochladen, sonst überschreibt ein altes Gerät neuere Termine
+/** Termine für Push-Benachrichtigungen aller Dörfer ans Konto geben (nur bei Änderungen). */
+async function uploadEvents() {
+  if (!pulled || !game || !sync.auth()) return;
+  const all = villages();
+  const perTag = (name) => Object.fromEntries(Object.keys(all).map((tag) => [tag, readJson(`planner.${name}.${tag}`, [])]));
+  await push.upload(notifications({
+    villages: all, names: readJson(STORE_NAMES, {}), plans: perTag('plan'), boosts: perTag('boosts'),
+    slots: readJson(STORE_SLOTS, {}), boost: boost(), prefs: readJson(STORE_NOTIFY, {}), lang: LANG,
+  }, game));
+}
+
 
 /** Stand vom Server holen; bei Änderungen neu zeichnen. */
 async function pullAndRender() {
   if (!sync.auth()) return;
   try {
     if (await sync.pull()) select(localStorage.getItem(STORE_CURRENT));
+    pulled = true;
+    scheduleSync();
   } catch (e) {
     if (e.login) loggedOut();
   }
@@ -1288,6 +1308,8 @@ async function loginWith(code) {
     const me = await sync.login(code.trim());
     toast(t('Angemeldet als {n}', { n: me.name || '–' }));
     await sync.push();
+    pulled = true;
+    push.refresh().catch(() => { /* beim nächsten Öffnen wieder */ });
   } catch (e) {
     showError(e.login ? t('Login-Code ungültig.') : t('Anmeldung fehlgeschlagen – keine Verbindung zum Server.'));
   }
@@ -1301,8 +1323,10 @@ function renderAccount() {
     ? el('span', { class: 'acct' }, el('span', { class: 'muted small' }, `👤 ${a.name || t('angemeldet')}`),
       el('button', {
         class: 'ghost small',
-        onclick: () => {
+        onclick: async () => {
           if (!confirm(t('Auf diesem Gerät abmelden? Deine Daten bleiben im Konto und hier im Browser.'))) return;
+          if (push.on()) await push.disable().catch(() => { /* offline */ });
+          pulled = false;
           sync.logout();
           renderAccount();
           render();
@@ -1316,6 +1340,53 @@ function renderAccount() {
         loginWith(code.includes('#login=') ? code.split('#login=')[1] : code);
       },
     }, t('Anmelden')));
+}
+
+let pushBusy = false;
+async function pushAction(fn) {
+  if (pushBusy) return;
+  pushBusy = true;
+  try { await fn(); } catch { toast(t('Hat nicht geklappt – keine Verbindung zum Server?')); }
+  pushBusy = false;
+  render();
+}
+
+function notifyCard() {
+  const key = 'notify';
+  const on = !!sync.auth() && push.on();
+  const prefs = { ...NOTIFY_DEFAULT, ...readJson(STORE_NOTIFY, {}) };
+  const check = (k, label) => el('label', { class: 'check' }, el('input', {
+    type: 'checkbox', checked: prefs[k],
+    onchange: (e) => { localStorage.setItem(STORE_NOTIFY, JSON.stringify({ ...prefs, [k]: e.target.checked })); render(); },
+  }), label);
+  let body;
+  if (!sync.auth()) body = [el('p', { class: 'muted small' }, t('Dafür brauchst du einen Login (oben rechts „Anmelden“). Logins vergibt der Betreiber der Seite.'))];
+  else if (!pushSupported()) body = [el('p', { class: 'small' }, t('Dieser Browser kann hier keine Benachrichtigungen. iPhone: Seite in Safari über „Teilen“ → „Zum Home-Bildschirm“ hinzufügen, von dort öffnen und anmelden.'))];
+  else if (Notification.permission === 'denied') body = [el('p', { class: 'small' }, t('Benachrichtigungen sind für diese Seite blockiert – bitte in den Einstellungen von Browser bzw. App erlauben.'))];
+  else {
+    body = [
+      el('p', { class: 'small' }, t('Meldet sich auch, wenn die Seite zu ist. Grundlage ist dein letzter Export – nach neuen Upgrades neu exportieren.')),
+      on ? [
+        check('upgrades', t('Upgrade fertig')), check('tower', t('Uhrenturm bereit')), check('helpers', t('Lehrling und Laborgehilfe bereit')),
+        el('p', { class: 'muted small' }, t('Die Auswahl gilt für alle Geräte deines Kontos.')),
+      ] : null,
+      el('div', { class: 'row' },
+        on ? el('button', { class: 'ghost small', onclick: () => pushAction(() => push.test(t('Test'), t('Benachrichtigungen funktionieren.'))) }, t('Test senden')) : null,
+        el('button', {
+          class: on ? 'ghost small' : 'primary',
+          onclick: () => pushAction(async () => {
+            if (on) await push.disable();
+            else if (await push.enable()) { toast(t('Benachrichtigungen eingeschaltet')); flushSync(); }
+          }),
+        }, on ? t('Auf diesem Gerät ausschalten') : t('Auf diesem Gerät einschalten'))),
+    ].flat();
+  }
+  return el('details', {
+    class: 'card cat widget-card', open: openCats.has(key),
+    ontoggle: (e) => { if (e.target.open) openCats.add(key); else openCats.delete(key); },
+  },
+    el('summary', {}, el('span', { class: 'name' }, t('Benachrichtigungen')), el('span', { class: 'cat-pct' }, on ? t('an') : t('aus'))),
+    ...body);
 }
 
 let widgetView = 'heute'; // gewählte Ansicht in der Widget-Karte
@@ -1561,6 +1632,7 @@ $('install-close').addEventListener('click', () => { localStorage.setItem(STORE_
   } else {
     select(localStorage.getItem(STORE_CURRENT));
     pullAndRender();
+    if (sync.auth()) push.refresh().catch(() => { /* offline: beim nächsten Öffnen */ });
   }
   if (wantsQuickPaste()) {
     // Vom Widget aus schon gelesen? Dann direkt übernehmen, sonst Einfügen-Karte zeigen
