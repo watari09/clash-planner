@@ -19,17 +19,29 @@
 <body>
   <header>
     <div class="head-row">
-      <h1 data-i18n="Upgrade-Planer">Upgrade-Planer</h1>
-      <div class="head-tools">
-      <span id="account"></span>
-      <select id="lang" aria-label="Sprache / Language">
-        <option value="de">Deutsch</option>
-        <option value="en">English</option>
-      </select>
-      </div>
+      <h1><span data-i18n="Upgrade-Planer">Upgrade-Planer</span></h1>
+      <div id="switcher" class="switcher" hidden></div>
+      <button id="menu-open" class="ghost menu-btn" aria-label="Menü" aria-haspopup="dialog" aria-expanded="false">☰</button>
     </div>
-    <p class="sub" data-i18n="für Clash of Clans · inoffiziell">für Clash of Clans · inoffiziell</p>
   </header>
+
+  <div id="menu" class="menu" hidden>
+    <div class="menu-panel" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+      <div class="menu-head">
+        <h2 id="menu-title" data-i18n="Menü">Menü</h2>
+        <button id="menu-close" class="ghost small" aria-label="Schließen">✕</button>
+      </div>
+      <div class="menu-row">
+        <span id="account"></span>
+        <select id="lang" aria-label="Sprache / Language">
+          <option value="de">Deutsch</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <div id="menu-body"></div>
+      <p class="muted small" data-i18n="für Clash of Clans · inoffiziell">für Clash of Clans · inoffiziell</p>
+    </div>
+  </div>
 
   <main>
     <section id="input" class="card" hidden>
@@ -47,6 +59,7 @@
         <button id="load" class="primary" data-i18n="Übernehmen">Übernehmen</button>
       </div>
       <p id="error" class="error" hidden></p>
+      <p id="login-hint" class="muted small" data-i18n="Login vom Betreiber bekommen? Login-Link öffnen oder oben im Menü ☰ auf „Anmelden“ tippen.">Login vom Betreiber bekommen? Login-Link öffnen oder oben im Menü ☰ auf „Anmelden“ tippen.</p>
     </section>
 
     <section id="install" class="card install" hidden>
@@ -58,8 +71,6 @@
       <p class="small" data-i18n-html="<b>Android (Chrome):</b> Menü ⋮ → „Zum Startbildschirm hinzufügen“ bzw. „App installieren“."><b>Android (Chrome):</b> Menü ⋮ → „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.</p>
       <p class="muted small" data-i18n="Dann startet die Seite wie eine App, ohne Browserleiste. Deine Dörfer bleiben gespeichert.">Dann startet die Seite wie eine App, ohne Browserleiste. Deine Dörfer bleiben gespeichert.</p>
     </section>
-
-    <div id="switcher" class="row switcher" hidden></div>
 
     <section id="result" hidden>
       <div id="summary" class="summary-line"></div>
@@ -77,10 +88,6 @@
         <div id="dash"></div>
       </div>
       <div data-panel="overview" hidden>
-        <div class="card cal">
-          <button id="ics" class="primary" data-i18n="In Kalender übernehmen">In Kalender übernehmen</button>
-          <p class="hint" data-i18n="Lädt eine Kalender-Datei mit einer Erinnerung pro laufendem Upgrade. Nach einem neuen Export einfach nochmal – bestehende Termine werden aktualisiert.">Lädt eine Kalender-Datei mit einer Erinnerung pro laufendem Upgrade. Nach einem neuen Export einfach nochmal – bestehende Termine werden aktualisiert.</p>
-        </div>
         <div id="groups"></div>
         <div id="extras" class="card"></div>
       </div>
@@ -101,7 +108,7 @@
   </main>
 
   <footer>
-    <p><span data-i18n="Die Daten bleiben in deinem Browser. Spieldaten: Version">Die Daten bleiben in deinem Browser. Spieldaten: Version</span> <span id="data-version">–</span>.</p>
+    <p><span data-i18n="Ohne Login bleiben die Daten in deinem Browser, mit Login werden sie mit deinem Konto abgeglichen. Spieldaten: Version">Ohne Login bleiben die Daten in deinem Browser, mit Login werden sie mit deinem Konto abgeglichen. Spieldaten: Version</span> <span id="data-version">–</span>.</p>
     <p class="small"><span data-i18n="Dieser Inhalt ist nicht mit Supercell verbunden und wird nicht von Supercell unterstützt, gesponsert oder ausdrücklich genehmigt. Supercell ist nicht für ihn verantwortlich. Weitere Informationen:">Dieser Inhalt ist nicht mit Supercell verbunden und wird nicht von Supercell unterstützt, gesponsert oder ausdrücklich genehmigt. Supercell ist nicht für ihn verantwortlich. Weitere Informationen:</span> <a href="https://supercell.com/en/fan-content-policy/" rel="noopener" data-i18n="Supercells Richtlinie für Fan-Inhalte">Supercells Richtlinie für Fan-Inhalte</a>.</p>
   </footer>
 </body>

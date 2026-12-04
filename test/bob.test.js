@@ -63,3 +63,16 @@ test('Uhrenturm verkürzt Nachtdorf-Zeiten, nicht die Gear-Ups', () => {
     assert.equal(on.totals.gearSeconds, off.totals.gearSeconds);
   }
 });
+
+test('„Frühestens“ wartet laufende Nachtdorf-Upgrades ab', async () => {
+  const { analyze } = await import('../src/village.js');
+  const r = analyze(village, game);
+  const now = village.timestamp * 1000;
+  const without = bobStatus(village, game, 'de', { clockTower: false });
+  const withRun = bobStatus(village, game, 'de', { clockTower: false, running: r.running, now });
+  const bb = r.running.filter((x) => x.group === 'builder_builders' && !x.master);
+  assert.ok(bb.length > 0);
+  assert.ok(withRun.totals.builderSeconds >= without.totals.builderSeconds);
+  // in ferner Zukunft ist nichts mehr am Laufen → wie ohne
+  assert.equal(bobStatus(village, game, 'de', { clockTower: false, running: r.running, now: now + 1e12 }).totals.builderSeconds, without.totals.builderSeconds);
+});

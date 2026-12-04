@@ -64,7 +64,19 @@ function pickOption(list, target, cap, planned, choice, name, game) {
 
 export function bobStatus(village, game, lang = 'de', opts = {}) {
   // opts.planned: { id: höchste geplante Stufe }, opts.choice: { Aufgabentyp: Objekt-ID }
+  // opts.running/opts.now: laufende Upgrades (analyze) – belegen Bauarbeiter bzw. Sternlabor noch so lange
   const planned = opts.planned || {};
+  const now = opts.now ?? village.timestamp * 1000;
+  const busy = []; // laufend im Nachtdorf: { id, left } (Sekunden ab jetzt)
+  let labBusy = 0;
+  for (const x of opts.running || []) {
+    const left = Math.max(0, (x.finishAt - now) / 1000);
+    if (!left) continue;
+    if (x.group === 'builder_builders' && !x.master) busy.push({ id: x.id, left });
+    else if (x.group === 'star_lab') labBusy = Math.max(labBusy, left);
+  }
+  const peek = (id) => busy.find((b) => b.id === id)?.left || 0;
+  const take = (id) => { const i = busy.findIndex((b) => b.id === id); return i < 0 ? 0 : busy.splice(i, 1)[0].left; };
   const choice = opts.choice || {};
   const b2 = instances(village.buildings2);
   const bh = Math.max(0, ...b2.filter((x) => x.id === BUILDER_HALL).map((x) => x.lvl));
@@ -100,7 +112,7 @@ export function bobStatus(village, game, lang = 'de', opts = {}) {
           // gleiches Gebäude wie eine Gear-Up-Voraussetzung → läuft danach auf demselben Bauarbeiter weiter
           const g = gearPlanned[pick.id];
           if (g && pick.seconds) bbChains[g.chain] += pick.seconds;
-          else if (pick.seconds) bbChains.push(pick.seconds);
+          else if (pick.seconds) bbChains.push(take(pick.id) + pick.seconds);
           addCost(cost, pick.cost);
         } else task.blocked = 'hall';
       }
@@ -122,7 +134,7 @@ export function bobStatus(village, game, lang = 'de', opts = {}) {
       let missing = t.target - task.current;
       // Helden laufen parallel auf verschiedenen Bauarbeitern: jede Stufe dem Helden geben,
       // dessen Kette danach am kürzesten ist (so wird die längste Kette möglichst kurz)
-      for (const h of heroes) h.chain = 0;
+      for (const h of heroes) h.chain = peek(h.id); // ein laufendes Upgrade muss erst fertig werden
       while (missing > 0) {
         const next = heroes
           .map((h) => ({ h, e: h.lvl < maxLevel(h.item, bh) ? levelEntry(h.item, h.lvl + 1) : null }))
@@ -137,7 +149,7 @@ export function bobStatus(village, game, lang = 'de', opts = {}) {
         if (h.lvl === h.start) continue;
         const p = path(h.item, h.start, h.lvl, bh);
         task.steps.push({ id: h.id, name: name(h.id), from: h.start, to: h.lvl, ...p });
-        bbChains.push(p.seconds);
+        bbChains.push(take(h.id) + p.seconds);
         addCost(cost, p.cost);
       }
     } else if (t.type === 'GearUp') {
@@ -171,7 +183,7 @@ export function bobStatus(village, game, lang = 'de', opts = {}) {
           ].filter(Boolean),
         });
         if (c.bbP.seconds) {
-          bbChains.push(c.bbP.seconds);
+          bbChains.push(take(c.g.requires) + c.bbP.seconds);
           gearPlanned[c.g.requires] = { level: Math.max(gearPlanned[c.g.requires]?.level || 0, c.g.requiresLevel), chain: bbChains.length - 1 };
         }
         gearChains.push(c.g.sec);
@@ -195,6 +207,10 @@ export function bobStatus(village, game, lang = 'de', opts = {}) {
     if (c) controlCost[res] = (controlCost[res] || 0) + c;
   }
   addCost(cost, controlCost);
+
+  // Was sonst noch läuft, belegt seinen Bauarbeiter bis dahin; das Sternlabor erst nach dem laufenden Upgrade frei
+  for (const b of busy) bbChains.push(b.left);
+  if (labSeconds) labSeconds += labBusy;
 
   // Uhrenturm täglich genutzt: je Zyklus (Abklingzeit + Boost) arbeitet das Nachtdorf `sec` lang 10× so schnell.
   // Gilt für Nachtdorf-Bauarbeiter und Sternlabor, nicht für Gear-Ups (die laufen im Heimatdorf).

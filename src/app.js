@@ -37,6 +37,8 @@ const historyKey = () => `planner.history.${village?.tag || 'Dorf'}`; // [{ at, 
 const targetKey = () => `planner.target.${village?.tag || 'Dorf'}`; // { home, builder } Ziel-Rathaus/-Meisterhütte
 
 const $ = (id) => document.getElementById(id);
+const STORE_INSTALL = 'planner.installHint';
+const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
 const sync = createSync(localStorage); // Konto-Abgleich; merkt sich ab jetzt jede Änderung
 const push = createPush(sync);
 let game = null;
@@ -193,7 +195,8 @@ function render() {
   $('result').hidden = !village;
   $('input').hidden = !!village && !showInput;
   renderSwitcher();
-  if (!village || !game) return;
+  $('install').hidden = !!village || standalone || localStorage.getItem(STORE_INSTALL) === 'closed';
+  if (!village || !game) { renderMenu(); return; }
   const r = current();
   const now = Date.now();
   pickerBusy = new Map();
@@ -206,6 +209,10 @@ function render() {
     el('span', { class: age > 12 * 3600e3 ? 'warn small' : 'muted small' },
       t('Export {age} ({when})', { age: ageText, when: when(r.exportedAt) }),
       age > 12 * 3600e3 ? t(' – für aktuelle Zeiten neu exportieren.') : ''),
+    el('button', {
+      class: `ghost small paste-btn ${showInput ? 'on' : ''}`,
+      onclick: () => { showInput = !showInput; render(); if (showInput) $('input').scrollIntoView({ behavior: 'smooth' }); },
+    }, showInput ? t('Schließen') : t('Neu einfügen')),
   ]);
 
   recordHistory(r);
@@ -216,6 +223,7 @@ function render() {
   renderDash(r, now);
   renderMagic(r, now);
   renderOre();
+  renderMenu();
   scheduleSync();
   showTab(localStorage.getItem(STORE_TAB) || 'dash');
 }
@@ -244,43 +252,125 @@ function renderSwitcher() {
   const tags = Object.keys(all);
   const current = village?.tag || 'Dorf';
   const names = readJson(STORE_NAMES, {});
-  const label = (tag) => (names[tag] ? `${names[tag]} (${tag})` : tag);
+  const label = (tag) => names[tag] || tag;
   // Rathaus je Dorf für die Auswahl (ohne alles neu auszuwerten)
   const hall = (tag) => {
     try { return readVillage(all[tag]).buildings.find((b) => b.data === 1000001)?.lvl; } catch { return null; }
   };
   $('switcher').hidden = !village;
-  $('switcher').replaceChildren(
-    tags.length > 1
-      ? el('select', { 'aria-label': t('Dorf wählen'), onchange: (e) => select(e.target.value) },
-        tags.map((tag) => el('option', { value: tag, selected: tag === current }, `${label(tag)}${hall(tag) ? ` · ${t('RH {n}', { n: hall(tag) })}` : ''}`)))
-      : el('span', { class: 'muted' }, t('Gespeichert: {tag}', { tag: label(current) })),
-    el('button', {
-      class: 'ghost small',
-      onclick: () => {
-        const n = prompt(t('Name für {tag} (z. B. Hauptdorf, Zweitaccount):', { tag: current }), names[current] || '');
-        if (n === null) return;
-        const all2 = readJson(STORE_NAMES, {});
-        if (n.trim()) all2[current] = n.trim().slice(0, 30); else delete all2[current];
-        localStorage.setItem(STORE_NAMES, JSON.stringify(all2));
+  $('switcher').replaceChildren(tags.length > 1
+    ? el('select', { 'aria-label': t('Dorf wählen'), onchange: (e) => select(e.target.value) },
+      tags.map((tag) => el('option', { value: tag, selected: tag === current }, `${label(tag)}${hall(tag) ? ` · ${t('RH {n}', { n: hall(tag) })}` : ''}`)))
+    : el('span', { class: 'village-name', title: current }, label(current)));
+}
+
+// ---------- Menü (☰): alles, was man einmal einstellt ----------
+
+let menuOpen = false;
+function openMenu(open) {
+  menuOpen = open;
+  $('menu').hidden = !open;
+  $('menu-open').setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('menu-on', open);
+  if (open) { renderMenu(); $('menu-close').focus(); } else $('menu-open').focus();
+}
+
+/** Aufklappbarer Abschnitt (im Menü); bleibt beim Neuzeichnen offen. */
+function section(key, title, status, ...body) {
+  return el('details', {
+    class: 'card cat widget-card', open: openCats.has(key),
+    ontoggle: (e) => { if (e.target.open) openCats.add(key); else openCats.delete(key); },
+  }, el('summary', {}, el('span', { class: 'name' }, title), status != null ? el('span', { class: 'cat-pct' }, status) : null), ...body);
+}
+
+function villageSection() {
+  const current = village?.tag || 'Dorf';
+  const names = readJson(STORE_NAMES, {});
+  return section('village', t('Dorf'), names[current] || current,
+    el('p', { class: 'small' }, names[current] ? `${names[current]} (${current})` : current),
+    el('div', { class: 'row' },
+      el('button', {
+        class: 'ghost small',
+        onclick: () => {
+          const n = prompt(t('Name für {tag} (z. B. Hauptdorf, Zweitaccount):', { tag: current }), names[current] || '');
+          if (n === null) return;
+          const all2 = readJson(STORE_NAMES, {});
+          if (n.trim()) all2[current] = n.trim().slice(0, 30); else delete all2[current];
+          localStorage.setItem(STORE_NAMES, JSON.stringify(all2));
+          render();
+        },
+      }, t('Umbenennen')),
+      el('button', {
+        class: 'ghost small',
+        onclick: () => { openMenu(false); showInput = true; render(); $('input').scrollIntoView({ behavior: 'smooth' }); },
+      }, t('Weiteres Dorf einfügen')),
+      el('button', {
+        class: 'ghost small danger',
+        onclick: () => {
+          if (!confirm(t('Dorf {tag} aus diesem Browser entfernen?', { tag: current }))) return;
+          const rest = villages();
+          delete rest[current];
+          localStorage.setItem(STORE_VILLAGES, JSON.stringify(rest));
+          select(Object.keys(rest)[0]);
+        },
+      }, t('Entfernen'))),
+    el('p', { class: 'muted small' }, t('Ein Export mit einem anderen Spieler-Tag kommt als weiteres Dorf dazu; oben kannst du dann wechseln.')));
+}
+
+/** Goldpass bzw. eigener Rabatt – gilt fürs Heimatdorf in Fortschritt, Plan und Tagesansicht. */
+function discountSection() {
+  const b = boost();
+  const preset = (pct, label) => el('button', {
+    class: `chip ${b.time === pct && b.cost === pct ? 'on' : ''}`,
+    onclick: () => { localStorage.setItem(STORE_BOOST, JSON.stringify({ time: pct, cost: pct })); render(); },
+  }, label);
+  const input = (key, label) => el('label', {}, label,
+    el('input', {
+      type: 'number', min: 0, max: 90, step: 1, value: b[key], inputmode: 'numeric',
+      onchange: (e) => {
+        const n = Math.max(0, Math.min(90, parseInt(e.target.value, 10) || 0));
+        localStorage.setItem(STORE_BOOST, JSON.stringify({ ...boost(), [key]: n }));
         render();
       },
-    }, t('Umbenennen')),
-    el('button', {
-      class: 'ghost small',
-      onclick: () => { showInput = !showInput; render(); if (showInput) $('input').scrollIntoView({ behavior: 'smooth' }); },
-    }, showInput ? t('Schließen') : t('Neu einfügen')),
-    el('button', {
-      class: 'ghost small',
-      onclick: () => {
-        if (!confirm(t('Dorf {tag} aus diesem Browser entfernen?', { tag: current }))) return;
-        const rest = villages();
-        delete rest[current];
-        localStorage.setItem(STORE_VILLAGES, JSON.stringify(rest));
-        select(Object.keys(rest)[0]);
-      },
-    }, t('Entfernen')),
-  );
+    }), ' %');
+  const status = b.time || b.cost ? (b.time === b.cost ? `−${b.time} %` : `−${b.time} % / −${b.cost} %`) : t('keiner');
+  return section('discount', t('Goldpass & Rabatt'), status,
+    el('div', { class: 'chips' }, preset(0, t('keiner')), preset(17, t('realistisch 17 %')), preset(20, t('voll 20 %'))),
+    el('div', { class: 'row boost' }, input('time', t('Bauzeit −')), input('cost', t('Kosten −'))),
+    el('p', { class: 'muted small' }, t('Gilt nur fürs Heimatdorf – im Fortschritt, im Plan und in der Tagesansicht. Laufende Upgrades stehen schon mit echter Restzeit im Export.')));
+}
+
+function daySection() {
+  const d = { ...DAY, ...readJson(STORE_DAY, {}) };
+  return section('day', t('Tagesablauf'), t('{a}–{b} Uhr', { a: d.wake, b: d.sleep }),
+    dayTimesLine(d),
+    el('p', { class: 'muted small' }, t('Danach richten sich die Vorschläge für freie Plätze: tagsüber kurze Upgrades, über Nacht lange.')));
+}
+
+function calendarSection() {
+  return section('calendar', t('Kalender'), null,
+    el('p', { class: 'small' }, t('Lädt eine Kalender-Datei mit einer Erinnerung pro laufendem Upgrade. Nach einem neuen Export einfach nochmal – bestehende Termine werden aktualisiert.')),
+    el('button', { class: 'ghost small', onclick: downloadIcs }, t('In Kalender übernehmen')));
+}
+
+function installSection() {
+  if (standalone) return null;
+  return section('install', t('Als App installieren'), null,
+    el('p', { class: 'small' }, ...[t('<b>iPhone (Safari):</b> Teilen-Symbol □↑ → „Zum Home-Bildschirm“.')].map(htmlText)),
+    el('p', { class: 'small' }, ...[t('<b>Android (Chrome):</b> Menü ⋮ → „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.')].map(htmlText)),
+    el('p', { class: 'muted small' }, t('Dann startet die Seite wie eine App, ohne Browserleiste. Deine Dörfer bleiben gespeichert.')));
+}
+/** Übersetzter Text mit <b>…</b> → Knoten (ohne innerHTML). */
+function htmlText(s) {
+  return s.split(/(<b>.*?<\/b>)/).filter(Boolean).map((part) => (part.startsWith('<b>') ? el('b', {}, part.slice(3, -4)) : part));
+}
+
+function renderMenu() {
+  if (!menuOpen) return;
+  const parts = village
+    ? [villageSection(), discountSection(), daySection(), notifyCard(), ignoreCard(), widgetCard(), calendarSection(), installSection()]
+    : [notifyCard(), widgetCard(), installSection()];
+  $('menu-body').replaceChildren(...parts.filter(Boolean));
 }
 
 function renderRunning(r, now) {
@@ -395,8 +485,6 @@ function renderExtras(r, now) {
     const at = readyAt(type, d);
     return at > now ? { disabled: true, title: t('bereit {t}', { t: when(at) }) } : {};
   };
-  const buttons = available.filter(([, d]) => !d.single).map(([type, d]) =>
-    el('button', { class: 'ghost small boost-btn', onclick: () => add(type), ...lock(type, d) }, icon(type, 'btn-ico'), d[LANG] || d.de));
   const singles = available.filter(([, d]) => d.single).map(([type, d]) => {
     const options = r.running.filter((x) => d.groups.includes(x.group) && x.finishAt > now);
     if (!options.length) return null;
@@ -422,10 +510,10 @@ function renderExtras(r, now) {
   $('extras').replaceChildren(
     el('h3', {}, t('Helfer & Boosts')),
     el('ul', { class: 'items' }, ready),
-    el('p', { class: 'muted small' }, t('Gerade benutzt? Eintragen, dann rechnet die Seite die Fertig-Zeiten neu – auch für Kalender und Plan. Mit dem nächsten Export verfallen die Einträge (dann stecken sie schon in den Timern).')),
-    el('div', { class: 'row boosts' }, buttons),
     ...singles.filter(Boolean),
-    ...(logged.length ? [el('ul', { class: 'items' }, logged)] : []),
+    ...(logged.length ? [el('h4', {}, t('Eingetragen')), el('ul', { class: 'items' }, logged),
+      el('p', { class: 'muted small' }, t('Mit dem nächsten Export verfallen die Einträge – dann stecken sie schon in den Timern.'))] : []),
+    el('p', { class: 'muted small' }, t('Tränke und Uhrenturm trägst du auf der Startseite ein.')),
   );
   $('extras').hidden = false;
 }
@@ -446,25 +534,18 @@ const SORTS = {
   name: { de: 'Name A–Z', fn: (a, b) => a.name.localeCompare(b.name) },
 };
 
-/** Goldpass-Auswahl (gilt nur fürs Heimatdorf) – im Fortschritt und im Plan. */
-function goldPassChips() {
-  const b = boost();
-  const preset = (pct, label) => el('button', {
-    class: `chip ${b.time === pct && b.cost === pct ? 'on' : ''}`,
-    onclick: () => { localStorage.setItem(STORE_BOOST, JSON.stringify({ time: pct, cost: pct })); render(); },
-  }, label);
-  const custom = (b.time || b.cost) && !(b.time === b.cost && [17, 20].includes(b.time));
-  return el('div', { class: 'chips' }, el('span', { class: 'muted' }, t('Goldpass:')),
-    preset(0, t('keiner')), preset(17, t('realistisch 17 %')), preset(20, t('voll 20 %')),
-    custom ? el('span', { class: 'chip on' }, t('eigener: −{a} % Zeit, −{b} % Kosten', { a: b.time, b: b.cost })) : null,
-    el('span', { class: 'muted small' }, t('nur Heimatdorf')));
-}
-
 function listControls() {
   const opts = { sort: 'total', showDone: false, exclude: [], ...readJson(STORE_LIST, {}) };
   const save = (patch) => { localStorage.setItem(STORE_LIST, JSON.stringify({ ...opts, ...patch })); render(); };
-  return el('section', { class: 'card controls' },
-    goldPassChips(),
+  const off = opts.exclude.length;
+  const b = boost();
+  return el('details', {
+    class: 'card controls cat', open: openCats.has('listControls'),
+    ontoggle: (e) => { if (e.target.open) openCats.add('listControls'); else openCats.delete('listControls'); },
+  },
+    el('summary', {}, el('span', { class: 'name' }, t('Filter & Sortierung')),
+      el('span', { class: 'cat-pct' }, [t(SORTS[opts.sort]?.de || SORTS.total.de), off ? t('{n} ausgeblendet', { n: off }) : null,
+        b.time ? t('Goldpass −{n} %', { n: b.time }) : null].filter(Boolean).join(' · '))),
     el('div', { class: 'chips' }, el('span', { class: 'muted' }, t('Zeigen:')),
       FILTERS.map(([key, label]) => el('button', {
         class: `chip ${opts.exclude.includes(key) ? '' : 'on'}`,
@@ -606,7 +687,7 @@ function renderProgress(r) {
       v === 'home' ? gearList() : null,
     ));
   }
-  $('progress').replaceChildren(...[listControls(), historyCard(), ...sections, renderWalls(cf), renderBob(), renderBoost(b)].filter(Boolean));
+  $('progress').replaceChildren(...[listControls(), historyCard(), ...sections, renderWalls(cf), renderBob(r)].filter(Boolean));
 }
 
 // ---------- Verlauf ----------
@@ -684,7 +765,7 @@ function historyCard() {
     class: 'card cat history', open: openCats.has('history'),
     ontoggle: (e) => { if (e.target.open) openCats.add('history'); else openCats.delete('history'); },
   },
-    el('summary', {}, el('span', { class: 'name' }, t('Verlauf')), el('span', { class: 'cat-pct' }, t('{n} Exporte', { n: list.length }))),
+    el('summary', {}, el('span', { class: 'name' }, t('Verlauf')), el('span', { class: 'cat-pct' }, list.length === 1 ? t('1 Export') : t('{n} Exporte', { n: list.length }))),
     ...rows,
     el('p', { class: 'muted small' }, many
       ? t('Fortschritt zum Maximum der jeweiligen Halle, je Export ein Punkt. Nach einem Rathaus-Upgrade beginnt eine neue Linie.')
@@ -795,14 +876,15 @@ function gearList() {
 const STORE_BOB_TOWER = 'planner.bobTower'; // Uhrenturm in der B.O.B.-Schätzung (Standard: ja)
 const bobChoiceKey = () => `planner.bobChoice.${village?.tag || 'Dorf'}`; // { Aufgabentyp: Objekt-ID }
 
-function renderBob() {
+function renderBob(r) {
   if (!village.buildings2?.length) return null;
   // Was im Plan steht, wird sowieso gebaut → zählt für die Aufgaben schon mit
   const planned = {};
   for (const e of getPlan()) if (!e.kind) planned[e.id] = Math.max(planned[e.id] || 0, e.to);
   const choices = readJson(bobChoiceKey(), {});
   const useTower = readJson(STORE_BOB_TOWER, true);
-  const s = bobStatus(village, game, LANG, { planned, choice: choices, clockTower: useTower });
+  const run = { running: r.running, now: Date.now() };
+  const s = bobStatus(village, game, LANG, { planned, choice: choices, clockTower: useTower, ...run });
   if (s.control.unlocked) return null;
   const doneCount = s.tasks.filter((t) => t.done).length;
   const rows = [];
@@ -860,33 +942,14 @@ function renderBob() {
       el('dt', {}, t('Kosten')), el('dd', {}, costEl(s.totals.cost))),
     s.totals.clockTower.level ? el('label', { class: 'check' },
       el('input', { type: 'checkbox', checked: useTower, onchange: (e) => { localStorage.setItem(STORE_BOB_TOWER, JSON.stringify(e.target.checked)); render(); } }),
-      t(' Uhrenturm täglich nutzen (Stufe {n}: Nachtdorf etwa {p} % schneller)', { n: s.totals.clockTower.level, p: Math.round((1 / (useTower ? s.totals.clockTower.factor : bobStatus(village, game, LANG, { planned, choice: choices }).totals.clockTower.factor) - 1) * 100) })) : null,
-    el('p', { class: 'muted small' }, t('Engpass sind meist die Nachtdorf-Helden: ein Held wird nie von zwei Bauarbeitern gleichzeitig ausgebaut. Die Zeiten bei den Aufgaben sind reine Bauzeiten; „Frühestens“ rechnet mit allen Nachtdorf-Bauarbeitern, ab jetzt frei, und dem Uhrenturm.')),
+      t(' Uhrenturm täglich nutzen (Stufe {n}: Nachtdorf etwa {p} % schneller)', { n: s.totals.clockTower.level, p: Math.round((1 / (useTower ? s.totals.clockTower.factor : bobStatus(village, game, LANG, { planned, choice: choices, ...run }).totals.clockTower.factor) - 1) * 100) })) : null,
+    el('p', { class: 'muted small' }, t('Engpass sind meist die Nachtdorf-Helden: ein Held wird nie von zwei Bauarbeitern gleichzeitig ausgebaut. Die Zeiten bei den Aufgaben sind reine Bauzeiten; „Frühestens“ wartet laufende Upgrades ab und rechnet mit allen Nachtdorf-Bauarbeitern und dem Uhrenturm.')),
   );
 }
 
 function bar(percent) {
   return el('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': percent, 'aria-valuemin': 0, 'aria-valuemax': 100 },
     el('span', { style: `width:${percent}%` }));
-}
-
-function renderBoost(b) {
-  const input = (key, label) => el('label', {},
-    label,
-    el('input', {
-      type: 'number', min: 0, max: 90, step: 1, value: b[key], inputmode: 'numeric',
-      onchange: (e) => {
-        const n = Math.max(0, Math.min(90, parseInt(e.target.value, 10) || 0));
-        localStorage.setItem(STORE_BOOST, JSON.stringify({ ...boost(), [key]: n }));
-        render();
-      },
-    }),
-    ' %');
-  return el('section', { class: 'card' },
-    el('h3', {}, t('Eigener Rabatt')),
-    el('p', { class: 'muted small' }, t('Z. B. durch Goldpass oder Season-Boost. Gilt fürs Heimatdorf – im Fortschritt, im Plan und in der Tagesansicht; laufende Upgrades stehen schon mit echter Restzeit im Export.')),
-    el('div', { class: 'row boost' }, input('time', t('Bauzeit −')), input('cost', t('Kosten −'))),
-  );
 }
 
 // ---------- Plan ----------
@@ -961,7 +1024,7 @@ function renderPlan(r, now) {
   $('plan-count').hidden = !plan.length;
 
   if (!plan.length) {
-    $('plan').replaceChildren(el('section', { class: 'card controls' }, goldPassChips()), el('section', { class: 'card' },
+    $('plan').replaceChildren(el('section', { class: 'card' },
       el('h3', {}, t('Noch nichts geplant')),
       el('p', { class: 'muted' }, t('Im Reiter „Fortschritt“ eine Kategorie aufklappen und beim gewünschten Upgrade auf + tippen. Jedes Tippen plant die nächste Stufe.')),
       el('p', { class: 'muted small' }, t('Der Plan verteilt die Upgrades auf deine Bauarbeiter bzw. das Labor – sobald einer frei wird – und zeigt, wann du welche Ressourcen bereithalten musst.'))));
@@ -1021,7 +1084,7 @@ function renderPlan(r, now) {
   );
 
   const clash = heroAvailability(village, game, r.running, sim.steps, now, LANG).overlaps.filter((o) => o.planned);
-  $('plan').replaceChildren(el('section', { class: 'card controls' }, goldPassChips()), ...[heroWarning(clash), ...cards, needs].filter(Boolean));
+  $('plan').replaceChildren(...[heroWarning(clash), ...cards, needs].filter(Boolean));
 }
 
 function downloadPlanIcs() {
@@ -1199,13 +1262,9 @@ function renderDash(r, now) {
   const cards = [el('section', { class: 'card today' },
     el('div', { class: 'group-head' }, el('h3', {}, t('Heute zu tun')), el('span', { class: 'muted small' }, new Intl.DateTimeFormat(locale(), { weekday: 'long', day: '2-digit', month: '2-digit' }).format(new Date(now)))),
     todo.length ? el('ul', { class: 'items' }, todo) : el('p', { class: 'muted' }, t('Heute steht nichts an.')),
-    anySuggestion ? dayTimesLine(dayTimes) : null,
     Object.keys(todayBucket.prepare).length ? el('p', { class: 'prep-line' }, t('Heute bereitlegen:'), ' ', costEl(todayBucket.prepare)) : null)];
   cards.push(quickBoosts(r, now));
   cards.push(heroCard(r, now));
-  cards.push(notifyCard());
-  cards.push(ignoreCard());
-  cards.push(widgetCard());
 
   if (!d.planned) {
     cards.push(el('section', { class: 'card hint-card' },
@@ -1329,6 +1388,7 @@ async function loginWith(code) {
 
 function renderAccount() {
   const a = sync.auth();
+  $('login-hint').hidden = !!a;
   $('account').replaceChildren(a
     ? el('span', { class: 'acct' }, el('span', { class: 'muted small' }, `👤 ${a.name || t('angemeldet')}`),
       el('button', {
@@ -1380,7 +1440,7 @@ function notifyCard() {
     check(tag, 'upgrades', t('Upgrade fertig')), check(tag, 'tower', t('Uhrenturm bereit')), check(tag, 'helpers', t('Lehrling und Laborgehilfe bereit')),
   ];
   let body;
-  if (!sync.auth()) body = [el('p', { class: 'muted small' }, t('Dafür brauchst du einen Login (oben rechts „Anmelden“). Logins vergibt der Betreiber der Seite.'))];
+  if (!sync.auth()) body = [el('p', { class: 'muted small' }, t('Dafür brauchst du einen Login (oben im Menü „Anmelden“). Logins vergibt der Betreiber der Seite.'))];
   else if (!pushSupported()) body = [el('p', { class: 'small' }, t('Dieser Browser kann hier keine Benachrichtigungen. iPhone: Seite in Safari über „Teilen“ → „Zum Home-Bildschirm“ hinzufügen, von dort öffnen und anmelden.'))];
   else if (Notification.permission === 'denied') body = [el('p', { class: 'small' }, t('Benachrichtigungen sind für diese Seite blockiert – bitte in den Einstellungen von Browser bzw. App erlauben.'))];
   else {
@@ -1482,7 +1542,7 @@ function widgetCard() {
     })()
     : [
       el('p', { class: 'small' }, t('Zeigt „Heute zu tun“, freie Plätze, Tränke und Helfer als Widget auf dem Startbildschirm – über eine kostenlose Widget-App.')),
-      el('p', { class: 'muted small' }, t('Dafür brauchst du einen Login (oben rechts „Anmelden“). Logins vergibt der Betreiber der Seite.')),
+      el('p', { class: 'muted small' }, t('Dafür brauchst du einen Login (oben im Menü „Anmelden“). Logins vergibt der Betreiber der Seite.')),
     ];
   return el('details', {
     class: 'card cat widget-card', open: openCats.has(key),
@@ -1511,6 +1571,10 @@ function heroCard(r, now) {
   const { heroes, overlaps } = heroAvailability(village, game, r.running, lastSim?.steps || [], now, LANG);
   if (!heroes.length) return null;
   const allReady = Math.max(...heroes.map((h) => h.readyAt));
+  if (allReady <= now && !overlaps.length && !heroes.some((h) => h.busy.some((b) => b.planned))) {
+    return el('section', { class: 'card heroes compact' },
+      el('div', { class: 'group-head' }, el('h3', {}, t('Helden')), el('span', { class: 'ready-all' }, t('alle bereit ✓'))));
+  }
   return el('section', { class: 'card heroes' },
     el('div', { class: 'group-head' }, el('h3', {}, t('Helden')),
       el('span', { class: 'muted small' }, allReady <= now ? t('alle bereit') : t('alle bereit {t}', { t: when(allReady) }))),
@@ -1531,18 +1595,22 @@ function heroCard(r, now) {
 
 const STORE_QUICK = 'planner.quickHidden'; // ausgeblendete Knöpfe der Trank-Leiste
 const quickHidden = () => readJson(STORE_QUICK, []);
+const STORE_QUICK_EXTRA = 'planner.quickExtra'; // zusätzlich eingeblendete Knöpfe (Snacks, Begleitertrank)
+const QUICK_BASE = ['builderPotion', 'researchPotion', 'clockTowerPotion', 'clockTower'];
 let quickEdit = false;
 
 /** Schnell-Leiste: Tränke und Uhrenturm mit einem Tipp eintragen; Knöpfe über "Anpassen" ein-/ausblendbar. */
 function quickBoosts(r, now) {
   const slots = slotsByGroup(r, now);
-  const bb = !!(slots.builder_builders || slots.star_lab);
-  const all = ['builderPotion', 'researchPotion', ...(bb ? ['clockTowerPotion', 'clockTower'] : [])];
+  const fits = (type) => !BOOST_TYPES[type].single && BOOST_TYPES[type].groups.some((g) => (slots[g] || 0) > 0);
+  const all = [...QUICK_BASE, ...Object.keys(BOOST_TYPES).filter((x) => !QUICK_BASE.includes(x))].filter(fits);
   const hidden = quickHidden();
-  const types = quickEdit ? all : all.filter((x) => !hidden.includes(x));
+  const extra = readJson(STORE_QUICK_EXTRA, []);
+  const shown = (x) => (QUICK_BASE.includes(x) ? !hidden.includes(x) : extra.includes(x));
+  const types = quickEdit ? all : all.filter(shown);
   const toggle = (type) => {
-    const h = quickHidden();
-    localStorage.setItem(STORE_QUICK, JSON.stringify(h.includes(type) ? h.filter((x) => x !== type) : [...h, type]));
+    const [key, list] = QUICK_BASE.includes(type) ? [STORE_QUICK, quickHidden()] : [STORE_QUICK_EXTRA, readJson(STORE_QUICK_EXTRA, [])];
+    localStorage.setItem(key, JSON.stringify(list.includes(type) ? list.filter((x) => x !== type) : [...list, type]));
     render();
   };
   const towerFamily = (x) => x === 'clockTower' || x === 'clockTowerPotion';
@@ -1558,7 +1626,7 @@ function quickBoosts(r, now) {
       const iconEl = el('span', { class: 'q-icon', 'aria-hidden': 'true' }, boostIcon(type));
       const name = el('span', { class: 'q-name' }, BOOST_TYPES[type][LANG] || BOOST_TYPES[type].de);
       if (quickEdit) {
-        const off = hidden.includes(type);
+        const off = !shown(type);
         return el('button', { class: `quick-btn q-${type} ${off ? 'off' : 'active'}`, onclick: () => toggle(type) },
           iconEl, name, el('span', { class: 'q-state' }, off ? t('ausgeblendet') : t('sichtbar')));
       }
@@ -1642,7 +1710,10 @@ $('paste').addEventListener('click', async () => {
 });
 $('manual').addEventListener('click', () => { $('manual-box').hidden = false; $('json').focus(); });
 $('load').addEventListener('click', () => load($('json').value));
-$('ics').addEventListener('click', downloadIcs);
+$('menu-open').addEventListener('click', () => openMenu(true));
+$('menu-close').addEventListener('click', () => openMenu(false));
+$('menu').addEventListener('click', (e) => { if (e.target === $('menu')) openMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuOpen) openMenu(false); });
 for (const b of document.querySelectorAll('.tabs [data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
 
 /** Feste Texte der Seite (data-i18n = deutscher Text als Schlüssel, data-i18n-html mit HTML). */
@@ -1659,9 +1730,6 @@ $('lang').addEventListener('change', (e) => {
 });
 
 // Hinweis „Zum Home-Bildschirm“: nur im Browser (nicht als installierte App) und bis man ihn schließt
-const STORE_INSTALL = 'planner.installHint';
-const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
-$('install').hidden = standalone || localStorage.getItem(STORE_INSTALL) === 'closed';
 $('install-close').addEventListener('click', () => { localStorage.setItem(STORE_INSTALL, 'closed'); $('install').hidden = true; });
 
 (async () => {
