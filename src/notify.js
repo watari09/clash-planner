@@ -2,7 +2,7 @@
 // Ohne DOM. Der Server (server/push.js) bekommt nur die fertige Liste und stellt sich einen Wecker.
 
 import { readVillage, analyze } from './village.js';
-import { applyEvents, slotsByGroup } from './state.js';
+import { applyEvents, slotsByGroup, withoutGroups } from './state.js';
 import { simulate } from './planner.js';
 import { dashboard } from './dashboard.js';
 import { GROUPS } from './village.js';
@@ -19,7 +19,7 @@ export const MAX_EVENTS = 100;
 const HELPER_IDS = [93000000, 93000001];
 
 /**
- * @param input { villages: { tag: json }, names, plans: { tag: [] }, boosts: { tag: [] }, slots, boost, prefs, lang }
+ * @param input { villages: { tag: json }, names, plans: { tag: [] }, boosts: { tag: [] }, slots, boost, prefs, ignore: { tag: [gruppe] }, lang }
  * @returns [{ at, title, body, tag, key }] (key: dasselbe Upgrade, auch wenn sich die Zeit verschiebt) zeitlich sortiert, nur künftige
  */
 export function notifications(input, game, now = Date.now()) {
@@ -40,7 +40,8 @@ export function notifications(input, game, now = Date.now()) {
     const slots = slotsByGroup(r, now, overrides);
     const sim = simulate(village, game, plans[tag] || [], r.running, slots,
       { now, timeFactor: 1 - (boost.time || 0) / 100, costFactor: 1 - (boost.cost || 0) / 100, lang });
-    for (const u of dashboard(r.running, sim, slots, { now, limit: Infinity }).upcoming) {
+    const v = withoutGroups(r.running, slots, sim, input.ignore?.[tag]);
+    for (const u of dashboard(v.running, v.sim, v.slots, { now, limit: Infinity }).upcoming) {
       const what = u.gearUp ? `${u.name} (${t('Gear-Up')})` : u.supercharge ? `${u.name} ⚡${u.supercharge}` : `${u.name} → ${u.level}`;
       const n = u.next;
       const next = n && (n.kind === 'gear' ? t('{name} umrüsten', { name: n.name }) : `${n.name} ${n.from}→${n.to}`);

@@ -61,3 +61,15 @@ test('Bauarbeitertrank aus dem Export zählt als aktiv', () => {
   assert.deepEqual(activeBoosts(r, v, now + 60e3), [{ type: 'builderPotion', end: now + 1800e3 }]);
   assert.deepEqual(activeBoosts(r, v, now + 1900e3), []);
 });
+
+test('Ausgeblendete Bereiche fehlen im Widget', () => {
+  const all = model();
+  const m = model([], now, slots, { ignored: ['star_lab', 'builder_builders'] });
+  assert.ok(all.upcoming.some((u) => u.group === 'star_lab' || u.group === 'builder_builders'));
+  for (const g of ['star_lab', 'builder_builders']) {
+    assert.ok(!m.upcoming.some((u) => u.group === g));
+    assert.ok(!m.free.some((f) => f.group === g));
+    assert.ok(!m.today.some((e) => e.group === g));
+  }
+  assert.ok(m.upcoming.length > 0); // der Rest bleibt
+});

@@ -3,6 +3,7 @@
 
 import { dashboard, dayView } from './dashboard.js';
 import { BOOST_TYPES } from './boosts.js';
+import { withoutGroups } from './state.js';
 
 export const VIEWS = ['heute', 'mini', 'boosts', 'liste'];
 export const DEFAULT_VIEW = 'heute';
@@ -34,11 +35,12 @@ export function activeBoosts(r, village, now) {
  * @param r      analyze(...) mit applyEvents(...)
  * @param sim    simulate(...) für den Plan
  * @param slots  slotsByGroup(...)
- * @param opts   { now, village, towerHidden }
+ * @param opts   { now, village, towerHidden, ignored: [gruppe] }
  */
 export function widgetModel(r, sim, slots, opts = {}) {
   const { now = Date.now(), village = null, towerHidden = false } = opts;
-  const d = dashboard(r.running, sim, slots, { now, limit: 6 });
+  const v = withoutGroups(r.running, slots, sim, opts.ignored);
+  const d = dashboard(v.running, v.sim, v.slots, { now, limit: 6 });
   const endOfToday = new Date(now).setHours(24, 0, 0, 0);
 
   const helpers = r.helpers.filter((h) => HELPER_IDS.includes(h.id))
@@ -48,7 +50,7 @@ export function widgetModel(r, sim, slots, opts = {}) {
 
   // Heute: Fertigstellungen und geplante Starts aus der Tagesansicht, Uhrenturm einsortiert.
   // Geplante Starts „jetzt“ stehen schon bei den freien Plätzen.
-  const bucket = dayView(r.running, sim, now, 1).find((b) => b.today) || { entries: [], prepare: {} };
+  const bucket = dayView(v.running, v.sim, now, 1).find((b) => b.today) || { entries: [], prepare: {} };
   const today = bucket.entries
     .filter((e) => !(e.type === 'start' && e.at <= now + 60e3))
     .map((e) => (e.type === 'finish'

@@ -3,7 +3,7 @@ import { dashboard, dayView } from './dashboard.js';
 import { nextStep, nextEquipStep, gearCandidates, planInstances, simulate, cleanPlan, groupOf, HOME_GROUPS } from './planner.js';
 import { BOOST_TYPES, runningKey } from './boosts.js';
 import { magicItems } from './magic.js';
-import { applyEvents, slotsByGroup as slotsOf } from './state.js';
+import { applyEvents, slotsByGroup as slotsOf, withoutGroups } from './state.js';
 import { createSync, widgetUrl } from './sync.js';
 import { VIEWS } from './widgetview.js';
 import { createPush, pushSupported } from './pushclient.js';
@@ -24,6 +24,8 @@ const STORE_BOOST = 'planner.boost'; // { time: %, cost: % } z. B. Goldpass/Seas
 const LEGACY_VILLAGE = 'planner.village'; // alte Version: nur ein Dorf
 const STORE_TAB = 'planner.tab';
 const STORE_NOTIFY = 'planner.notify'; // { villages: { tag: { upgrades, tower, helpers } } } – worüber je Dorf benachrichtigt wird
+const STORE_IGNORE = 'planner.ignore'; // { tag: [gruppe] } – Bereiche ohne Meldungen, nicht im Widget und in „Heute zu tun“
+const ignored = (tag = village?.tag || 'Dorf') => readJson(STORE_IGNORE, {})[tag] || [];
 const STORE_LIST = 'planner.list'; // { sort, showDone, exclude: [filterKey], builders: { home, builder } }
 const FILTERS = [
   ['defense', 'Verteidigung'], ['resource', 'Ressourcen'], ['army', 'Armee'], ['other', 'Sonstige'], ['traps', 'Fallen'],
@@ -1109,13 +1111,14 @@ function picker(key, group, at) {
 }
 
 function renderDash(r, now) {
-  const slots = slotsByGroup(r, now);
-  const sim = lastSim || simulate(village, game, getPlan(), r.running, slots, { now, lang: LANG });
-  const d = dashboard(r.running, sim, slots, { now, limit: 200 });
+  const allSlots = slotsByGroup(r, now);
+  const v = withoutGroups(r.running, allSlots, lastSim || simulate(village, game, getPlan(), r.running, allSlots, { now, lang: LANG }), ignored());
+  const { slots, sim } = v;
+  const d = dashboard(v.running, sim, slots, { now, limit: 200 });
   const follow = new Map(d.upcoming.map((u) => [`${u.id}:${u.finishAt}`, u.next]));
   // Starts, die schon als "Danach" bei einer Fertigstellung bzw. einem freien Platz stehen, nicht doppelt zeigen
   const shownSteps = new Set([...d.upcoming.map((u) => u.next?.index), ...d.free.map((f) => f.next?.index)].filter((x) => x !== undefined));
-  const daysList = dayView(r.running, sim, now, 7);
+  const daysList = dayView(v.running, sim, now, 7);
   const gname = (g) => GROUPS[g]?.[LANG] || g;
   const stepText = (s) => (s.kind === 'gear' ? t('{name} umrüsten', { name: s.name }) : `${s.name} ${s.from}→${s.to}`);
   const clock = (ms) => fmtToday.format(new Date(ms));
@@ -1201,6 +1204,7 @@ function renderDash(r, now) {
   cards.push(quickBoosts(r, now));
   cards.push(heroCard(r, now));
   cards.push(notifyCard());
+  cards.push(ignoreCard());
   cards.push(widgetCard());
 
   if (!d.planned) {
@@ -1279,14 +1283,14 @@ function pushEvents() {
   const perTag = (name) => Object.fromEntries(Object.keys(all).map((tag) => [tag, readJson(`planner.${name}.${tag}`, [])]));
   return notifications({
     villages: all, names: readJson(STORE_NAMES, {}), plans: perTag('plan'), boosts: perTag('boosts'),
-    slots: readJson(STORE_SLOTS, {}), boost: boost(), prefs: readJson(STORE_NOTIFY, {}), lang: LANG,
+    slots: readJson(STORE_SLOTS, {}), boost: boost(), prefs: readJson(STORE_NOTIFY, {}), ignore: readJson(STORE_IGNORE, {}), lang: LANG,
   }, game);
 }
 /** Geänderte Termine ans Konto geben – vorher abgleichen, damit ein altes Gerät nicht mit altem Export rechnet. */
 async function uploadEvents() {
   if (!pulled || !game || !sync.auth() || !push.changed(pushEvents())) return;
   if (await sync.pull()) select(localStorage.getItem(STORE_CURRENT));
-  const inputs = /^planner\.(villages|names|slots|boost|notify|lang|plan\..*|boosts\..*)$/;
+  const inputs = /^planner\.(villages|names|slots|boost|notify|ignore|lang|plan\..*|boosts\..*)$/;
   const v = Math.max(0, ...Object.entries(sync.keys()).filter(([k]) => inputs.test(k)).map(([, e]) => e.t));
   await push.upload(pushEvents(), v);
 }
@@ -1403,6 +1407,33 @@ function notifyCard() {
   },
     el('summary', {}, el('span', { class: 'name' }, t('Benachrichtigungen')), el('span', { class: 'cat-pct' }, on ? t('an') : t('aus'))),
     ...body);
+}
+
+/** Bereiche ignorieren (je Dorf): keine Meldungen, nicht im Widget, nicht in „Heute zu tun“ und „Nächste Tage“. */
+function ignoreCard() {
+  const key = 'ignore';
+  const tag = village?.tag || 'Dorf';
+  const list = ignored(tag);
+  const r = current();
+  const groups = r.groups.filter((g) => g.slots > 0 || g.items.length || list.includes(g.key));
+  const check = (g) => el('label', { class: 'check' }, el('input', {
+    type: 'checkbox', checked: list.includes(g.key),
+    onchange: (e) => {
+      const all = readJson(STORE_IGNORE, {});
+      const mine = ignored(tag).filter((x) => x !== g.key);
+      if (e.target.checked) mine.push(g.key);
+      localStorage.setItem(STORE_IGNORE, JSON.stringify({ ...all, [tag]: mine }));
+      render();
+    },
+  }), g.title);
+  return el('details', {
+    class: 'card cat widget-card', open: openCats.has(key),
+    ontoggle: (e) => { if (e.target.open) openCats.add(key); else openCats.delete(key); },
+  },
+    el('summary', {}, el('span', { class: 'name' }, t('Bereiche ausblenden')), el('span', { class: 'cat-pct' }, list.length ? String(list.length) : t('keine'))),
+    el('p', { class: 'small' }, t('Angehakte Bereiche melden sich nicht mehr und erscheinen nicht im Widget und nicht in „Heute zu tun“. In der Übersicht und im Fortschritt bleiben sie.')),
+    ...groups.map(check),
+    el('p', { class: 'muted small' }, t('Gilt für dieses Dorf und alle Geräte deines Kontos.')));
 }
 
 let widgetView = 'heute'; // gewählte Ansicht in der Widget-Karte

@@ -172,7 +172,7 @@ function render() {
   const slots = slotsByGroup(r, now, state.slots || {});
   const b = { time: 0, cost: 0, ...(state.boost || {}) };
   const sim = simulate(village, game, state.plan || [], r.running, slots, { now, timeFactor: 1 - b.time / 100, costFactor: 1 - b.cost / 100, lang: LANG });
-  const m = widgetModel(r, sim, slots, { now, village, towerHidden: (state.quickHidden || []).includes('clockTower') });
+  const m = widgetModel(r, sim, slots, { now, village, towerHidden: (state.quickHidden || []).includes('clockTower'), ignored: state.ignored });
   $('w').replaceChildren(...RENDER[view](r, m, now).filter(Boolean));
 }
 
@@ -192,6 +192,7 @@ function fromKeys(keys) {
     slots: val('planner.slots', {}),
     boost: val('planner.boost', {}),
     quickHidden: val('planner.quickHidden', []),
+    ignored: val('planner.ignore', {})[tag] || [],
   };
 }
 

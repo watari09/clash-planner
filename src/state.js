@@ -28,3 +28,17 @@ export function slotsByGroup(r, now, overrides = {}) {
     Math.max(overrides[g.key] ?? g.slots, g.items.filter((i) => i.finishAt > now).length),
   ]));
 }
+
+/**
+ * Bereiche (Gruppen), die man ignorieren will – z. B. Sternlabor: keine Meldungen, nicht im Widget,
+ * nicht in „Heute zu tun“. Liefert gefilterte Kopien von laufenden Upgrades, Plätzen und Plan.
+ */
+export function withoutGroups(running, slots, sim, ignored = []) {
+  if (!ignored.length) return { running, slots, sim };
+  const keep = (g) => !ignored.includes(g);
+  return {
+    running: running.filter((x) => keep(x.group)),
+    slots: Object.fromEntries(Object.entries(slots).filter(([g]) => keep(g))),
+    sim: sim && { ...sim, steps: (sim.steps || []).filter((s) => keep(s.group)) },
+  };
+}

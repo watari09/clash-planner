@@ -182,3 +182,15 @@ test('Auswahl je Dorf: gilt nur dort; ohne eigene Auswahl zählt die frühere ge
   assert.deepEqual(of({ upgrades: false, helpers: false }, '#ZWEI').map((e) => e.key), ['#ZWEI:tower']);
   assert.deepEqual(of({ ...off, villages: { '#ZWEI': { ...off, tower: true } } }, '#ZWEI').map((e) => e.key), ['#ZWEI:tower']);
 });
+
+test('Termine: ausgeblendete Bereiche melden sich nicht', () => {
+  const base = { villages: { '#TEST': text }, lang: 'de' };
+  const ups = (input) => notifications(input, game, now).filter((e) => e.tag.includes(':u:'));
+  const starLab = (list) => list.filter((e) => e.tag.includes(':u:star_lab:'));
+  assert.ok(starLab(ups(base)).length > 0);
+  const without = ups({ ...base, ignore: { '#TEST': ['star_lab'] } });
+  assert.equal(starLab(without).length, 0);
+  assert.equal(without.length, ups(base).length - starLab(ups(base)).length);
+  // anderes Dorf ausgeblendet: dieses bleibt
+  assert.equal(ups({ ...base, ignore: { '#ANDERS': ['star_lab'] } }).length, ups(base).length);
+});
