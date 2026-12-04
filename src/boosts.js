@@ -64,7 +64,11 @@ export function applyBoosts(running, events, game, village) {
   // Wird ein Trank aktiviert, während einer derselben Art noch wirkt, verlängert er nur die Dauer:
   // er beginnt also erst, wenn der vorige endet (Uhrenturm und Uhrenturm-Trank teilen sich das)
   const family = (type) => (type === 'clockTowerPotion' ? 'clockTower' : type);
-  const windowEnd = {};
+  // Boosts, die laut Export noch laufen, belegen ihr Zeitfenster schon
+  const windowEnd = {
+    builderPotion: exportedAt + (village.boosts?.builder_boost || 0) * 1000,
+    clockTower: exportedAt + (village.boosts?.clocktower_boost || 0) * 1000,
+  };
   for (const [i, ev] of sorted.entries()) {
     if (ev.at < exportedAt) continue;
     const def = BOOST_TYPES[ev.type];

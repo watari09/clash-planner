@@ -198,3 +198,22 @@ test('Supercharges: ab Rathaus 18 für Goldminen auf Max-Stufe', () => {
   assert.equal(item.seconds, 2 * (levels[1][0] + levels[2][0]));
   assert.ok(progress(full, game).home.categories.find((c) => c.key === 'supercharge').items.length === 0); // RH13: keine
 });
+
+// Export vom 04.12.2026, während der Uhrenturm (Stufe 8, 1680 s) lief:
+// "clocktower_boost":1614 (Restsekunden), "clocktower_cooldown":80814 (= 1614 + 22 h Abklingzeit).
+test('Uhrenturm, der beim Export noch läuft, beschleunigt Nachtdorf und Sternlabor', () => {
+  const v = { ...village, boosts: { clocktower_boost: 1614, clocktower_cooldown: 80814 } };
+  const t0 = v.timestamp * 1000;
+  const boosted = analyze(v, game);
+  const byKey = (res, id) => res.running.find((x) => x.id === id);
+  // Nachtdorf-Bauarbeiter und Sternlabor: 1614 s lang 10×, also 9 × 1614 s früher
+  for (const id of [1000046, 1000036, 1000045, 4000042]) {
+    assert.equal(byKey(boosted, id).finishAt, byKey(r, id).finishAt - 9 * 1614e3);
+  }
+  // Heimatdorf unverändert
+  for (const x of boosted.running.filter((x) => x.group === 'home_builders' || x.group === 'lab')) {
+    assert.ok(r.running.some((y) => y.id === x.id && y.finishAt === x.finishAt));
+  }
+  // Bereit-Zeit kommt weiter direkt aus der Abklingzeit (enthält den Rest-Boost schon)
+  assert.equal(boosted.clockTowerReadyAt, t0 + 80814e3);
+});

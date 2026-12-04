@@ -130,3 +130,13 @@ test('Eingetragene Tränke wissen, wann sie wirken (für "aktiv bis")', () => {
   const { applied } = applyBoosts(run, [{ type: 'builderPotion', at: t0 }, { type: 'builderPotion', at: t0 + 0.5 * H }], game, village);
   assert.deepEqual(applied.map((a) => [a.start - t0, a.end - t0]), [[0, H], [H, 2 * H]]);
 });
+
+test('Uhrenturm-Trank beginnt erst nach dem Uhrenturm, der laut Export noch läuft', async () => {
+  const { readFileSync } = await import('node:fs');
+  const game = JSON.parse(readFileSync(new URL('../data/game.json', import.meta.url)));
+  const t0 = 1_800_000_000_000;
+  const v = { timestamp: t0 / 1000, buildings2: [{ data: 1000039, lvl: 8 }], boosts: { clocktower_boost: 600 } };
+  const running = [{ id: 1, level: 1, group: 'builder_builders', finishAt: t0 + 100 * 3600e3 }];
+  const { applied } = applyBoosts(running, [{ type: 'clockTowerPotion', at: t0 }], game, v);
+  assert.equal(applied[0].start, t0 + 600e3);
+});

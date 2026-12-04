@@ -14,16 +14,18 @@ export function viewOf(search) {
   return VIEWS.includes(v) ? v : DEFAULT_VIEW;
 }
 
-/** Laufende Tränke/Boosts: je Art das späteste Ende; dazu der Bauarbeitertrank aus dem Export. */
+/** Laufende Tränke/Boosts: je Art das späteste Ende; dazu Bauarbeitertrank und Uhrenturm aus dem Export. */
 export function activeBoosts(r, village, now) {
   const ends = {};
   for (const b of r.boosts || []) {
     if (BOOST_TYPES[b.type]?.helper || b.end <= now) continue;
     ends[b.type] = Math.max(ends[b.type] || 0, b.end);
   }
-  const left = village?.boosts?.builder_boost || 0;
-  const fromExport = r.exportedAt + left * 1000;
-  if (left > 0 && fromExport > now) ends.builderPotion = Math.max(ends.builderPotion || 0, fromExport);
+  for (const [type, key] of [['builderPotion', 'builder_boost'], ['clockTower', 'clocktower_boost']]) {
+    const left = village?.boosts?.[key] || 0;
+    const fromExport = r.exportedAt + left * 1000;
+    if (left > 0 && fromExport > now) ends[type] = Math.max(ends[type] || 0, fromExport);
+  }
   return Object.entries(ends).map(([type, end]) => ({ type, end })).sort((a, b) => a.end - b.end);
 }
 

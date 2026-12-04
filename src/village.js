@@ -136,6 +136,17 @@ export function analyze(village, game, lang = 'de') {
       if (r.group === 'home_builders' || r.master) r.finishAt = boostedFinish(r.finishAt, exportedAt, mult, potionLeft);
     }
   }
+  // Uhrenturm, der beim Export noch läuft (boosts.clocktower_boost = Restsekunden):
+  // beschleunigt Nachtdorf-Bauarbeiter und Sternlabor, nicht den Meisterbauarbeiter im Heimatdorf
+  const towerLeft = village.boosts?.clocktower_boost || 0;
+  if (towerLeft > 0) {
+    const mult = game.boosts?.clockTower?.mult || 10;
+    for (const r of running) {
+      if ((r.group === 'builder_builders' || r.group === 'star_lab') && !r.master) {
+        r.finishAt = boostedFinish(r.finishAt, exportedAt, mult, towerLeft);
+      }
+    }
+  }
   running.sort((a, b) => a.finishAt - b.finishAt);
 
   const b = village.buildings;
