@@ -17,6 +17,19 @@ export const BOOST_TYPES = {
 
 const CLOCK_TOWER = 1000039;
 
+/** Boosts, die beim Export noch laufen: Feld in `village.boosts` (Restsekunden) → Boost-Art. */
+export const EXPORT_BOOSTS = {
+  builderPotion: 'builder_boost',
+  researchPotion: 'lab_boost',
+  clockTower: 'clocktower_boost',
+};
+
+/** Trifft Boost-Art `type` dieses laufende Upgrade? (Meisterbauarbeiter im Heimatdorf nur bei `master`.) */
+export const boostHits = (type, r) => {
+  const def = BOOST_TYPES[type];
+  return r.master ? !!def.master : def.groups.includes(r.group);
+};
+
 /**
  * Geschwindigkeit (x-fach) und Dauer eines eingetragenen Boosts.
  * Helfer: Stufe n arbeitet (n+1)-fach. Uhrenturm: Dauer hängt von seiner Stufe ab.
@@ -65,10 +78,8 @@ export function applyBoosts(running, events, game, village) {
   // er beginnt also erst, wenn der vorige endet (Uhrenturm und Uhrenturm-Trank teilen sich das)
   const family = (type) => (type === 'clockTowerPotion' ? 'clockTower' : type);
   // Boosts, die laut Export noch laufen, belegen ihr Zeitfenster schon
-  const windowEnd = {
-    builderPotion: exportedAt + (village.boosts?.builder_boost || 0) * 1000,
-    clockTower: exportedAt + (village.boosts?.clocktower_boost || 0) * 1000,
-  };
+  const windowEnd = Object.fromEntries(Object.entries(EXPORT_BOOSTS)
+    .map(([type, key]) => [type, exportedAt + (village.boosts?.[key] || 0) * 1000]));
   for (const [i, ev] of sorted.entries()) {
     if (ev.at < exportedAt) continue;
     const def = BOOST_TYPES[ev.type];
@@ -83,7 +94,7 @@ export function applyBoosts(running, events, game, village) {
     let saved = 0;
     for (const r of list) {
       // Meisterbauarbeiter im Heimatdorf: nur Heimatdorf-Bauarbeiter-Boosts, kein Uhrenturm
-      if (r.master ? !def.master : !def.groups.includes(r.group)) continue;
+      if (!boostHits(ev.type, r)) continue;
       if (def.single && r.key !== ev.target) continue;
       const before = r.finishAt;
       r.finishAt = boostedFinish(r.finishAt, start, mult, sec);

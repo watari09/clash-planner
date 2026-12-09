@@ -2,7 +2,7 @@
 // Reine Funktionen auf Basis von analyze/applyEvents, simulate und dashboard – ohne DOM.
 
 import { dashboard, dayView } from './dashboard.js';
-import { BOOST_TYPES } from './boosts.js';
+import { BOOST_TYPES, EXPORT_BOOSTS } from './boosts.js';
 import { withoutGroups } from './state.js';
 
 export const VIEWS = ['heute', 'mini', 'boosts', 'liste'];
@@ -15,14 +15,14 @@ export function viewOf(search) {
   return VIEWS.includes(v) ? v : DEFAULT_VIEW;
 }
 
-/** Laufende Tränke/Boosts: je Art das späteste Ende; dazu Bauarbeitertrank und Uhrenturm aus dem Export. */
+/** Laufende Tränke/Boosts: je Art das späteste Ende; dazu Tränke/Uhrenturm, die laut Export noch laufen. */
 export function activeBoosts(r, village, now) {
   const ends = {};
   for (const b of r.boosts || []) {
     if (BOOST_TYPES[b.type]?.helper || b.end <= now) continue;
     ends[b.type] = Math.max(ends[b.type] || 0, b.end);
   }
-  for (const [type, key] of [['builderPotion', 'builder_boost'], ['clockTower', 'clocktower_boost']]) {
+  for (const [type, key] of Object.entries(EXPORT_BOOSTS)) {
     const left = village?.boosts?.[key] || 0;
     const fromExport = r.exportedAt + left * 1000;
     if (left > 0 && fromExport > now) ends[type] = Math.max(ends[type] || 0, fromExport);

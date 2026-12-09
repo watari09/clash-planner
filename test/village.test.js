@@ -217,3 +217,21 @@ test('Uhrenturm, der beim Export noch läuft, beschleunigt Nachtdorf und Sternla
   // Bereit-Zeit kommt weiter direkt aus der Abklingzeit (enthält den Rest-Boost schon)
   assert.equal(boosted.clockTowerReadyAt, t0 + 80814e3);
 });
+
+// Export vom 09.12.2026 mit zwei Forschungstränken hintereinander: "lab_boost":4797 (Restsekunden).
+test('Forschungstrank, der beim Export noch läuft, beschleunigt nur das Labor', () => {
+  const v = { ...village, boosts: { lab_boost: 4797 } };
+  const boosted = analyze(v, game);
+  const lab = r.running.filter((x) => x.group === 'lab');
+  assert.ok(lab.length > 0);
+  for (const x of lab) {
+    const y = boosted.running.find((z) => z.id === x.id && z.group === 'lab');
+    const left = x.finishAt - r.exportedAt;
+    // 24× für 4797 s: entweder während des Tranks fertig oder 23 × 4797 s früher
+    const expected = left <= 24 * 4797e3 ? r.exportedAt + left / 24 : x.finishAt - 23 * 4797e3;
+    assert.equal(y.finishAt, expected);
+  }
+  for (const x of boosted.running.filter((x) => x.group !== 'lab')) {
+    assert.ok(r.running.some((y) => y.id === x.id && y.finishAt === x.finishAt));
+  }
+});

@@ -1,4 +1,4 @@
-import { boostedFinish, recurrentFinish } from './boosts.js';
+import { boostedFinish, boostHits, EXPORT_BOOSTS, recurrentFinish } from './boosts.js';
 
 // Auswertung des Dorf-JSON aus Clash of Clans (Einstellungen → „Dorfdaten im JSON-Format exportieren“).
 // Reine Funktionen ohne DOM, damit sie auch in Node getestet werden können.
@@ -127,24 +127,14 @@ export function analyze(village, game, lang = 'de') {
       });
     }
   }
-  // Bauarbeitertrank, der beim Export noch wirkt (boosts.builder_boost = Restsekunden):
-  // beschleunigt die Heimatdorf-Bauarbeiter und den Meisterbauarbeiter im Heimatdorf
-  const potionLeft = village.boosts?.builder_boost || 0;
-  if (potionLeft > 0) {
-    const mult = game.boosts?.builderPotion?.mult || 10;
+  // Tränke/Uhrenturm, die beim Export noch wirken (boosts.<feld> = Restsekunden), z. B. Bauarbeitertrank
+  // (auch Meisterbauarbeiter im Heimatdorf), Forschungstrank (lab_boost) oder Uhrenturm (Nachtdorf)
+  for (const [type, key] of Object.entries(EXPORT_BOOSTS)) {
+    const left = village.boosts?.[key] || 0;
+    if (left <= 0) continue;
+    const mult = game.boosts?.[type]?.mult || 10;
     for (const r of running) {
-      if (r.group === 'home_builders' || r.master) r.finishAt = boostedFinish(r.finishAt, exportedAt, mult, potionLeft);
-    }
-  }
-  // Uhrenturm, der beim Export noch läuft (boosts.clocktower_boost = Restsekunden):
-  // beschleunigt Nachtdorf-Bauarbeiter und Sternlabor, nicht den Meisterbauarbeiter im Heimatdorf
-  const towerLeft = village.boosts?.clocktower_boost || 0;
-  if (towerLeft > 0) {
-    const mult = game.boosts?.clockTower?.mult || 10;
-    for (const r of running) {
-      if ((r.group === 'builder_builders' || r.group === 'star_lab') && !r.master) {
-        r.finishAt = boostedFinish(r.finishAt, exportedAt, mult, towerLeft);
-      }
+      if (boostHits(type, r)) r.finishAt = boostedFinish(r.finishAt, exportedAt, mult, left);
     }
   }
   running.sort((a, b) => a.finishAt - b.finishAt);
