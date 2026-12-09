@@ -21,8 +21,11 @@ export function groupOf(item) {
   }
 }
 
-/** Gear-Up-fähige Heimatdorf-Gebäude mit Stand der Voraussetzungen. */
-export function gearCandidates(village, game, lang = 'de') {
+/**
+ * Gear-Up-fähige Heimatdorf-Gebäude mit Stand der Voraussetzungen.
+ * `running` (aus analyze/applyEvents): Fertig-Zeiten mit Tränken, Uhrenturm und Helfern.
+ */
+export function gearCandidates(village, game, lang = 'de', running = null) {
   const top = (list, id) => Math.max(0, ...(list || []).filter((e) => e.data === id).map((e) => (e.lvl || 0) + (typeof levelTimer(e) === 'number' ? 1 : 0)));
   return Object.entries(game.items).filter(([, it]) => it.gearUp).map(([id, it]) => {
     const g = it.gearUp;
@@ -39,9 +42,12 @@ export function gearCandidates(village, game, lang = 'de') {
       needHome: g.from,
       bbLevel: top(village.buildings2, g.requires),
       // Ist die Nachtdorf-Voraussetzung erst mit einem laufenden Ausbau erfüllt: ab wann?
-      bbReadyAt: Math.max(0, ...(village.buildings2 || [])
-        .filter((e) => e.data === g.requires && typeof e.timer === 'number' && (e.lvl || 0) + 1 >= g.requiresLevel && (e.lvl || 0) < g.requiresLevel)
-        .map((e) => (village.timestamp + e.timer) * 1000)),
+      bbReadyAt: running
+        ? Math.max(0, ...running.filter((r) => r.id === g.requires && r.group === 'builder_builders' && !r.master && r.level === g.requiresLevel)
+          .map((r) => r.finishAt))
+        : Math.max(0, ...(village.buildings2 || [])
+          .filter((e) => e.data === g.requires && typeof e.timer === 'number' && (e.lvl || 0) + 1 >= g.requiresLevel && (e.lvl || 0) < g.requiresLevel)
+          .map((e) => (village.timestamp + e.timer) * 1000)),
       needBB: g.requiresLevel,
       bbName: game.items[String(g.requires)]?.name[lang],
       seconds: g.sec,
@@ -152,7 +158,7 @@ export function simulate(village, game, plan, running, slots, options = {}) {
   const steps = [];
   const dropped = []; // erledigt oder nicht (mehr) möglich
   const equipLevels = new Map((village.equipment || []).map((x) => [x.data, x.lvl || 1]));
-  const gearCands = new Map(gearCandidates(village, game, lang).map((c) => [c.id, c]));
+  const gearCands = new Map(gearCandidates(village, game, lang, running).map((c) => [c.id, c]));
   for (const [index, e] of plan.entries()) {
     const item = game.items[String(e.id)];
     if (e.kind === 'equip') {

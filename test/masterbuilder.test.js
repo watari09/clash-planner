@@ -67,3 +67,12 @@ test('Gear-Up Minenwerfer: erst wenn der Multimörser seinen Ausbau auf 7 beende
   const s = simulate(v, game, [{ kind: 'gear', id: 1000013 }], r.running, slots, { now: t0 });
   assert.ok(s.steps[0].start >= t0 + 585209e3);
 });
+
+test('Gear-Up-Voraussetzung: läuft beim Export ein Uhrenturm, ist der Multimörser früher fertig', () => {
+  const vt = { ...v, boosts: { ...v.boosts, clocktower_boost: 1000 } };
+  const rt = analyze(vt, game);
+  const plain = gearCandidates(v, game, 'de', r.running).find((c) => c.id === 1000013).bbReadyAt;
+  const towered = gearCandidates(vt, game, 'de', rt.running).find((c) => c.id === 1000013).bbReadyAt;
+  assert.equal(plain, t0 + 585209e3); // ohne Boost wie der reine Timer
+  assert.equal(towered, plain - 9 * 1000e3);
+});

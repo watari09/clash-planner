@@ -5,7 +5,7 @@ import { BOOST_TYPES, runningKey } from './boosts.js';
 import { magicItems } from './magic.js';
 import { applyEvents, slotsByGroup as slotsOf, withoutGroups } from './state.js';
 import { createSync, widgetUrl } from './sync.js';
-import { VIEWS } from './widgetview.js';
+import { VIEWS, activeBoosts } from './widgetview.js';
 import { createPush, pushSupported } from './pushclient.js';
 import { notifications, notifyPrefs } from './notify.js';
 import { bobStatus, TASK_TEXT } from './bob.js';
@@ -1619,7 +1619,8 @@ function quickBoosts(r, now) {
       el('h3', {}, t('Tränke & Uhrenturm')),
       el('button', { class: 'ghost small', onclick: () => { quickEdit = !quickEdit; render(); } }, quickEdit ? t('Fertig') : t('Anpassen'))),
     el('div', { class: 'quick-row' }, types.map((type) => {
-      const active = (r.boosts || []).filter((b) => (b.type === type || (towerFamily(type) && towerFamily(b.type))) && b.end > now)
+      // eingetragene Tränke und solche, die laut Export noch laufen (z. B. lab_boost)
+      const active = activeBoosts(r, village, now).filter((b) => b.type === type || (towerFamily(type) && towerFamily(b.type)))
         .reduce((m, b) => Math.max(m, b.end), 0);
       // Uhrenturm: kostenlos, aber mit Abklingzeit
       const cooling = type === 'clockTower' && r.clockTowerReadyAt > now;
