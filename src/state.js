@@ -17,7 +17,8 @@ export function applyEvents(r, events, game, village) {
     if (type) h.readyAt = day.readyAt(type);
   }
   const tower = applied.filter((a) => a.type === 'clockTower').at(-1);
-  if (tower) r.clockTowerReadyAt = Math.max(r.clockTowerReadyAt || 0, tower.at + game.boosts.clockTower.cooldown * 1000);
+  // Abklingzeit (22 h) beginnt erst, wenn der Boost vorbei ist (Export: clocktower_cooldown = Restboost + 79200 s)
+  if (tower) r.clockTowerReadyAt = Math.max(r.clockTowerReadyAt || 0, tower.end + game.boosts.clockTower.cooldown * 1000);
   return r;
 }
 

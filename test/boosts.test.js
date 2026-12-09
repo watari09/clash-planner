@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readVillage, analyze } from '../src/village.js';
+import { applyEvents } from '../src/state.js';
 import { boostedFinish, boostEffect, applyBoosts, runningKey } from '../src/boosts.js';
 
 const game = JSON.parse(readFileSync(new URL('../data/game.json', import.meta.url)));
@@ -46,6 +47,12 @@ test('Uhrenturm wirkt auf Nachtdorf-Bauarbeiter und Sternlabor', () => {
   const { applied } = applyBoosts(r.running, [{ type: 'clockTower', at: t0 }], game, village);
   // 4 laufende Nachtdorf-Upgrades × 9 × 28 min
   assert.equal(applied[0].saved, 4 * 9 * 28 * 60e3);
+});
+
+test('Eingetragener Uhrenturm: wieder bereit 22 h nach Ende des Boosts, nicht nach dem Start', () => {
+  const t = t0 + H;
+  const res = applyEvents(analyze(village, game), [{ type: 'clockTower', at: t }], game, village);
+  assert.equal(res.clockTowerReadyAt, t + 28 * 60e3 + 79200e3);
 });
 
 test('Boosts vor dem Export-Zeitpunkt werden ignoriert', () => {
