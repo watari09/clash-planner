@@ -9,6 +9,7 @@ import { applyEvents, slotsByGroup } from './state.js';
 import { widgetKeys } from './sync.js';
 import { t, setLang, LANG, locale } from './i18n.js';
 
+window.__widgetOk = true; // Module geladen (siehe Schutz in widget.html)
 const $ = (id) => document.getElementById(id);
 const id = location.hash.slice(1);
 const view = viewOf(location.search);

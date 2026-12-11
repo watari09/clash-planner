@@ -77,6 +77,31 @@
     }
     @media (max-height: 120px) { .mini-row, .panel { display: none; } }
   </style>
+  <script>
+    // Schutz gegen gemischte Versionen aus dem Cache (neues widget.js + altes Modul → Import-Fehler,
+    // die Seite bliebe leer und die Widget-App meldet „Couldn't refresh“): einmal mit frischen Dateien
+    // neu laden; klappt auch das nicht, den Fehler sichtbar anzeigen statt einer leeren Seite.
+    (function () {
+      var retried = /[?&]neu=/.test(location.search);
+      function fail(msg) {
+        if (window.__widgetOk) return;
+        if (!retried) {
+          retried = true;
+          var u = new URL(location.href);
+          u.searchParams.set('neu', Date.now());
+          // Modul-Dateien am Cache vorbei neu holen, dann mit neuem Link laden
+          var files = ['widget', 'widgetview', 'village', 'planner', 'boosts', 'state', 'sync', 'i18n', 'dashboard', 'merge'];
+          Promise.all(files.map(function (f) { return fetch('src/' + f + '.js', { cache: 'reload' }).catch(function () {}); }))
+            .then(function () { location.replace(u.href); });
+          return;
+        }
+        var w = document.getElementById('w');
+        if (w) w.innerHTML = '<p class="err">Widget konnte nicht laden: ' + String(msg || 'Zeitüberschreitung').replace(/</g, '&lt;') + '</p>';
+      }
+      addEventListener('error', function (e) { fail(e.message || (e.target && e.target.src) || 'Fehler'); }, true);
+      setTimeout(function () { fail('Zeitüberschreitung'); }, 12000);
+    })();
+  </script>
   <script type="module" src="src/widget.js"></script>
 </head>
 <body>
