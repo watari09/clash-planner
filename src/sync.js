@@ -129,5 +129,11 @@ export async function widgetKeys(id) {
 
 /** Link zur Widget-Seite. */
 /** Widget-Link; `view` = Ansicht (heute|mini|boosts|liste), Standard „heute“ ohne Parameter. */
-export const widgetUrl = (id, view = 'heute', base = location.href) =>
-  new URL(`widget.html${view && view !== 'heute' ? `?ansicht=${view}` : ''}#${id}`, base).href;
+/** Widget-Link; `tag` legt das Dorf fest (sonst: das zuletzt in der App gewählte). */
+export const widgetUrl = (id, view = 'heute', base = location.href, tag = null) => {
+  const q = new URLSearchParams();
+  if (view && view !== 'heute') q.set('ansicht', view);
+  if (tag) q.set('dorf', tag.replace(/^#/, ''));
+  const qs = q.toString();
+  return new URL(`widget.html${qs ? `?${qs}` : ''}#${id}`, base).href;
+};

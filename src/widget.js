@@ -3,7 +3,7 @@
 
 import { readVillage, analyze, GROUPS } from './village.js';
 import { simulate } from './planner.js';
-import { widgetModel, viewOf } from './widgetview.js';
+import { widgetModel, viewOf, widgetVillage } from './widgetview.js';
 import { BOOST_TYPES } from './boosts.js';
 import { applyEvents, slotsByGroup } from './state.js';
 import { widgetKeys } from './sync.js';
@@ -176,12 +176,12 @@ function render() {
   $('w').replaceChildren(...RENDER[view](r, m, now).filter(Boolean));
 }
 
-/** Aus den Konto-Einträgen (localStorage-Schlüssel) den Stand des zuletzt angezeigten Dorfs bauen. */
+/** Aus den Konto-Einträgen (localStorage-Schlüssel) den Stand des Dorfs aus dem Link bzw. des zuletzt angezeigten bauen. */
 function fromKeys(keys) {
   if (!keys) return null;
   const val = (k, d) => { try { return keys[k]?.v != null ? JSON.parse(keys[k].v) : d; } catch { return d; } };
   const villages = val('planner.villages', {});
-  const tag = keys['planner.current']?.v && villages[keys['planner.current'].v] ? keys['planner.current'].v : Object.keys(villages)[0];
+  const tag = widgetVillage(location.search, villages, keys['planner.current']?.v);
   if (!tag) return null;
   return {
     lang: keys['planner.lang']?.v,

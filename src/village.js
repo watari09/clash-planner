@@ -18,6 +18,7 @@ export const IDS = {
   bobHut: 1000064,
   laboratory: 1000007,
   petHouse: 1000068,
+  heroHall: 1000071,
   builderHall: 1000034,
   starLab: 1000046,
   ottoOutpost: 1000078, // O.T.T.O. als zweiter Nachtdorf-Bauarbeiter (ab Meisterhütte 6)
@@ -339,6 +340,27 @@ export function progress(village, game, lang = 'de', targets = {}, options = {})
     const petCap = v === 'home' ? maxLevel(game.items[String(IDS.petHouse)], hall) : 0;
     const limits = game.limits[v][String(Math.min(hall, Math.max(...Object.keys(game.limits[v]).map(Number))))] || {};
 
+    // Was mit dem jetzigen Dorf schon startbar ist (Vorschläge): Rathaus, Labor, Begleiterhaus, Heldenhalle
+    const has = {
+      hall: current,
+      lab: levelOf(b, labId),
+      pets: v === 'home' ? levelOf(b, IDS.petHouse) : 0,
+      heroHall: v === 'home' ? levelOf(b, IDS.heroHall) : 0,
+    };
+    /** null = startbar, sonst { need: 'hall'|'lab'|'pets'|'heroHall', level } */
+    const lockOf = (item, level) => {
+      const req = levelEntry(item, level)?.[0] || 0;
+      if (item.kind === 'building' || item.kind === 'trap') return req > has.hall ? { need: 'hall', level: req } : null;
+      if (item.kind === 'hero') {
+        if (req > has.hall) return { need: 'hall', level: req };
+        const hh = item.heroHall?.[level - (item.first || 1)] || 0;
+        return hh > has.heroHall ? { need: 'heroHall', level: hh } : null;
+      }
+      if (item.kind === 'troop' || item.kind === 'spell') return req > has.lab ? { need: 'lab', level: req } : null;
+      if (item.kind === 'pet') return req > has.pets ? { need: 'pets', level: req } : null;
+      return null;
+    };
+
     const rows = []; // je Objekt-Art: { id, name, cat, instances: [{lvl, timer}], cap, max? }
     const add = (id, cat, cap, instances, max) => {
       const item = game.items[String(id)];
@@ -411,6 +433,7 @@ export function progress(village, game, lang = 'de', targets = {}, options = {})
       if (low < max) {
         const [, sec, cost, res] = levelEntry(item, Math.max(low + 1, first)) || [0, 0, 0, ''];
         agg.next = { level: Math.max(low + 1, first), seconds: sec, cost: res === 'Diamonds' ? 0 : cost, resource: res };
+        if (id !== hallId) agg.next.locked = lockOf(item, agg.next.level);
       }
       for (const ins of instances) {
         const total = max - first + 1;

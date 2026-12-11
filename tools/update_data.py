@@ -132,12 +132,13 @@ def level_table(kind: str, levels: list) -> list:
     return out
 
 
-def limits(sha: str, ids_by_name: dict) -> dict:
+def limits(sha: str, ids_by_name: dict, irregular: set = frozenset()) -> dict:
     """Erlaubte Anzahl je Gebäude/Falle pro Rathaus-Stufe (Heimatdorf) bzw. Meisterhütten-Stufe (Nachtdorf).
-    In townhall_levels.csv heißt ein leeres Feld "wie bei der vorigen Stufe"."""
+    In townhall_levels.csv heißt ein leeres Feld "wie bei der vorigen Stufe".
+    `irregular`: Event-/deaktivierte Objekte (z. B. Schrumpf- und Frostfalle aus Events) – nicht baubar."""
     r = list(csv.reader(io.StringIO(fetch(sha, "logic/townhall_levels.csv"))))
     header = r[0]
-    cols = [c for c in header if c in ids_by_name]
+    cols = [c for c in header if c in ids_by_name and c not in irregular]
     out = {"home": {}, "builder": {}}
     prev = {}
     for line in r[2:]:
@@ -288,6 +289,7 @@ def main(sha: str):
 
     items = {}
     ids_by_name = {}
+    irregular = set()  # Gebäude/Fallen nur aus Events, deaktiviert oder veraltet
     pending_gear = []
     for table, (kind, id_base) in TABLES.items():
         for index, (name, levels) in enumerate(rows(fetch(sha, f"logic/{table}.csv"))):
@@ -299,6 +301,8 @@ def main(sha: str):
             village = "builder" if first.get("VillageType") == "1" else "home"
             if kind in ("building", "trap"):
                 ids_by_name[name] = (gid, village)
+                if any(first.get(k) == "TRUE" for k in ("Disabled", "Deprecated", "EnabledByCalendar")) or first.get("EnabledBySuperLicence"):
+                    irregular.add(name)
             items[str(gid)] = {
                 "name": {lang: clean(texts[lang].get(tid, name)) for lang in texts},
                 "kind": kind,
@@ -311,6 +315,9 @@ def main(sha: str):
             first_level = num(first.get("VisualLevel"), 1) or 1
             if first_level > 1:
                 items[str(gid)]["first"] = first_level
+            if kind == "hero" and any(num(d.get("RequiredHeroTavernLevel")) for d in levels):
+                # Index i = Stufe (first + i): nötige Heldenhallen-Stufe
+                items[str(gid)]["heroHall"] = [num(d.get("RequiredHeroTavernLevel")) for d in levels]
             if first.get("GearUpBuilding"):
                 pending_gear.append((str(gid), levels, first))  # Ziel steht evtl. weiter unten in der Tabelle
             group = filter_group(kind, first)
@@ -343,7 +350,7 @@ def main(sha: str):
 
     version = json.loads(fetch(sha, "fingerprint.json")).get("version")
     out = {"version": version, "fingerprint": sha, "generated": date.today().isoformat(),
-           "items": items, "limits": limits(sha, ids_by_name), "boosts": boosts(sha), "bob": bob_tasks(sha, ids_by_name)}
+           "items": items, "limits": limits(sha, ids_by_name, irregular), "boosts": boosts(sha), "bob": bob_tasks(sha, ids_by_name)}
     (ROOT / "data").mkdir(exist_ok=True)
     (ROOT / "data" / "game.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(items)} Objekte, Spielversion {version} → data/game.json")

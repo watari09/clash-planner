@@ -15,6 +15,20 @@ export function viewOf(search) {
   return VIEWS.includes(v) ? v : DEFAULT_VIEW;
 }
 
+/**
+ * Welches Dorf das Widget zeigt: `?dorf=TAG` aus dem Link (mit oder ohne #), sonst das zuletzt
+ * in der App gewählte, sonst das erste. So kann man für zwei Dörfer zwei Widgets anlegen.
+ */
+export function widgetVillage(search, villages, current) {
+  const want = new URLSearchParams(search).get('dorf');
+  if (want) {
+    const norm = (x) => x.replace(/^#/, '').toUpperCase();
+    const hit = Object.keys(villages).find((k) => norm(k) === norm(want));
+    if (hit) return hit;
+  }
+  return current && villages[current] ? current : Object.keys(villages)[0];
+}
+
 /** Laufende Tränke/Boosts: je Art das späteste Ende; dazu Tränke/Uhrenturm, die laut Export noch laufen. */
 export function activeBoosts(r, village, now) {
   const ends = {};

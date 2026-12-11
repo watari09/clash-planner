@@ -181,6 +181,13 @@ export const EN = {
 
   // Fortschritt: Einträge
   'nächste: {a}→{b} · {d}': 'next: {a}→{b} · {d}',
+  'Dorf – für jedes Dorf ein eigenes Widget möglich:': 'Village – you can add one widget per village:',
+  'zuletzt gewähltes': 'last selected',
+  'Ohne festes Dorf zeigt das Widget das Dorf, das du zuletzt in der App gewählt hast.': 'Without a fixed village the widget shows the village you last selected in the app.',
+  '🔒 braucht Heldenhalle {n}': '🔒 needs Hero Hall {n}',
+  '🔒 braucht Labor {n}': '🔒 needs Laboratory {n}',
+  '🔒 braucht Begleiterhaus {n}': '🔒 needs Pet House {n}',
+  '🔒 braucht Rathaus {n}': '🔒 needs Town Hall {n}',
   'Stufen: {l}': 'Levels: {l}',
   'Nächste Stufe planen': 'Plan next level',
   '{name} planen': 'Plan {name}',

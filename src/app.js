@@ -559,6 +559,14 @@ function listControls() {
       t(' Fertige zeigen')));
 }
 
+/** Warum die nächste Stufe noch nicht startbar ist. */
+function lockText(l) {
+  if (l.need === 'heroHall') return t('🔒 braucht Heldenhalle {n}', { n: l.level });
+  if (l.need === 'lab') return t('🔒 braucht Labor {n}', { n: l.level });
+  if (l.need === 'pets') return t('🔒 braucht Begleiterhaus {n}', { n: l.level });
+  return t('🔒 braucht Rathaus {n}', { n: l.level });
+}
+
 function itemRow(i, tf, cf, category) {
   const isWall = category === 'walls';
   const counts = {};
@@ -567,6 +575,7 @@ function itemRow(i, tf, cf, category) {
   const nextText = i.next
     ? t('nächste: {a}→{b} · {d}', { a: i.next.level - 1, b: i.next.level, d: i.next.seconds ? days(i.next.seconds * tf) : t('sofort') })
       + (i.next.cost ? ` · ${costText({ [i.next.resource]: i.next.cost }, cf)}` : '')
+      + (i.next.locked ? ` · ${lockText(i.next.locked)}` : '')
     : null;
   const done = !i.count;
   const multi = !done && !isWall && !i.supercharge && i.levels.length > 1;
@@ -1141,6 +1150,8 @@ function candidatesFor(group, at = Date.now()) {
   if (!v || !p[v]) return [];
   return p[v].categories.filter((c) => cats.includes(c.key)).flatMap((c) => c.items)
     .filter((i) => i.count && !i.supercharge)
+    // nur, was mit dem jetzigen Dorf startbar ist (z. B. Held erst mit Heldenhalle, Truppe erst mit passendem Labor)
+    .filter((i) => !i.next?.locked)
     // Freischalten (0→1) macht bei Truppen/Zaubern/Begleitern die Kaserne bzw. das Begleiterhaus, nicht das Labor
     .filter((i) => !(['lab', 'star_lab', 'pets'].includes(group) && i.next?.level === 1))
     // alle offenen Exemplare stecken zu diesem Zeitpunkt noch im Ausbau (z. B. ein Held) → nicht startbar
@@ -1497,13 +1508,18 @@ function ignoreCard() {
 }
 
 let widgetView = 'heute'; // gewählte Ansicht in der Widget-Karte
+let widgetTag = null; // fest gewähltes Dorf fürs Widget (null = immer das zuletzt gewählte)
 
 function widgetCard() {
   const a = sync.auth();
   const key = 'widget';
   const body = a?.widget
     ? (() => {
-      const url = widgetUrl(a.widget, widgetView);
+      const all = villages();
+      const tags = Object.keys(all);
+      if (widgetTag && !all[widgetTag]) widgetTag = null;
+      const names = readJson(STORE_NAMES, {});
+      const url = widgetUrl(a.widget, widgetView, location.href, widgetTag);
       const pasteUrl = new URL('./#einfuegen', location.href).href;
       const VIEW_INFO = {
         heute: t('Heute zu tun: freie Plätze, was heute fertig wird und danach startet, Uhrenturm, was bereitzulegen ist'),
@@ -1517,11 +1533,20 @@ function widgetCard() {
           class: `chip ${v === widgetView ? 'on' : ''}`, onclick: () => { widgetView = v; render(); },
         }, { heute: t('Heute zu tun'), mini: t('Mini'), boosts: t('Boosts & Helfer'), liste: t('Liste') }[v]))),
         el('p', { class: 'muted small' }, VIEW_INFO[widgetView]),
+        tags.length > 1 ? [
+          el('p', { class: 'small' }, t('Dorf – für jedes Dorf ein eigenes Widget möglich:')),
+          el('div', { class: 'chips' },
+            el('button', { class: `chip ${widgetTag ? '' : 'on'}`, onclick: () => { widgetTag = null; render(); } }, t('zuletzt gewähltes')),
+            tags.map((tag) => el('button', {
+              class: `chip ${tag === widgetTag ? 'on' : ''}`, onclick: () => { widgetTag = tag; render(); },
+            }, names[tag] || tag))),
+        ] : null,
         el('p', { class: 'small' }, t('Dein Widget-Link (geheim halten – wer ihn hat, sieht dein Dorf):')),
         el('div', { class: 'row link-row' },
           el('input', { type: 'text', readonly: true, value: url, onclick: (e) => e.target.select() }),
           el('button', { class: 'ghost small', onclick: () => { navigator.clipboard?.writeText(url).then(() => toast(t('Link kopiert'))); } }, t('Kopieren'))),
         el('p', { class: 'muted small' }, t('Zeigt immer den aktuellen Stand deines Kontos – neue Exporte, Boosts und Plan-Änderungen gehen automatisch mit.')),
+        tags.length > 1 && !widgetTag ? el('p', { class: 'muted small' }, t('Ohne festes Dorf zeigt das Widget das Dorf, das du zuletzt in der App gewählt hast.')) : null,
         el('h4', {}, 'Android'),
         el('ol', { class: 'small steps' },
           el('li', {}, t('App „AnyWidget“ (oder „Widgery“) aus dem Play Store installieren.')),

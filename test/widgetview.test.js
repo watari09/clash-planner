@@ -73,3 +73,16 @@ test('Ausgeblendete Bereiche fehlen im Widget', () => {
   }
   assert.ok(m.upcoming.length > 0); // der Rest bleibt
 });
+
+test('Widget-Dorf: ?dorf= aus dem Link, sonst zuletzt gewähltes, sonst erstes', async () => {
+  const { widgetVillage } = await import('../src/widgetview.js');
+  const { widgetUrl } = await import('../src/sync.js');
+  const v = { '#AAA': 1, '#BBB': 2 };
+  assert.equal(widgetVillage('?dorf=bbb', v, '#AAA'), '#BBB');
+  assert.equal(widgetVillage('?ansicht=mini', v, '#BBB'), '#BBB');
+  assert.equal(widgetVillage('?dorf=XYZ', v, null), '#AAA');
+  const url = new URL(widgetUrl('k', 'mini', 'https://x/', '#BBB'));
+  assert.equal(url.search, '?ansicht=mini&dorf=BBB');
+  assert.equal(widgetVillage(url.search, v, '#AAA'), '#BBB');
+  assert.equal(widgetUrl('k', 'heute', 'https://x/'), 'https://x/widget.html#k');
+});
